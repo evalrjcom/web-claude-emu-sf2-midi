@@ -1,21 +1,74 @@
 # web-claude-emu-sf2-midi v1.2.0
 
-Browser SoundFont (SF2) instrument: load a `.sf2`, play it from a MIDI controller,
-computer keyboard or touch piano, layer or split two sounds, record multitrack takes,
-and export MIDI or WAV.
-No dependencies, no build step, nothing uploaded anywhere.
+A SoundFont (SF2) instrument that runs in your browser. Play it from a MIDI controller,
+computer keyboard or touch piano, record tracks, and save them as MIDI or WAV.
 
+Static files only: no dependencies, no build step, no server code. Your own fonts and
+recordings are never uploaded.
+
+## Features
+- **FluidR3 GM by default**: the full General MIDI set, downloaded once and cached on your device
+- **Load your own `.sf2`**: open or drop a file, pick a hosted one, or load from an https URL
+- **Single, Layer or Split**: two parts, each with volume, pan, reverb, chorus and octave
+- **Multitrack recording**: overdub, metronome, count-in, mute, delete and undo
+- **Export**: Standard MIDI File (format 1), or WAV at 16-bit, 24-bit or 32-bit float, as a mix or single tracks
+
+## Quick start
+1. Open the site and tap **Tap to start audio**.
+2. Play straight away on the small demo font. FluidR3 GM takes over once it has downloaded and you stop playing.
+3. Press **Rec**, play, press **Stop**, then save from the **Tracks** tab.
+
+The first visit downloads about **148 MB**, so use Wi-Fi. With data saver on (in browsers that report it),
+FluidR3 waits until you pick it in **Setup**.
+
+| Keys | Action |
+|---|---|
+| `Z`-`M` | lower octave |
+| `Q`-`P` | upper octave |
+| `←` `→` | change octave |
+| `Space` | sustain |
+
+## Browser support
+MIDI controllers need Web MIDI: Chrome, Edge and Firefox work; Safari and iOS do not.
+The touch piano and computer keys do not need it.
+
+## Publish on GitHub Pages
+**Settings → Pages → Source:** *Deploy from a branch*, then pick the branch holding these files and `/ (root)`.
+Merge into `main` first if you want to publish from `main`.
+
+## Run locally
+```sh
+python3 -m http.server 8000
+```
+Open http://localhost:8000. Opening `index.html` directly from disk will not work.
+
+## Add a hosted SoundFont
+Copy it into `soundfonts/` and add `{ "name": "My Piano", "file": "my-piano.sf2" }` to
+`soundfonts/index.json`. GitHub rejects files over 100 MB; see the developer guide for splitting larger fonts.
+Only publish fonts whose licence allows it.
+
+## Test
+```sh
+npm test    # Node 20+
+```
+
+## Project layout
+| Path | Contents |
+|---|---|
+| `index.html`, `css/` | page and styles |
+| `js/` | app, SF2 parser, synth engine, audio worklet, WAV renderer, downloader |
+| `soundfonts/` | font list, demo font, FluidR3 GM in three parts |
+| `docs/` | user and developer guides |
+| `tests/`, `tools/` | automated tests and demo font generator |
+
+## Limits
+SF3 (compressed) fonts are not supported, 24-bit samples play at 16-bit, and large fonts
+may exceed a phone's memory, especially during WAV export.
+
+## Documentation
 - [User guide](docs/USER_GUIDE_v1.2.0.md)
 - [Developer guide](docs/DEVELOPER_GUIDE_v1.2.0.md)
 
-The default sound set is **FluidR3 GM** by Frank Wen (MIT, see
-`soundfonts/FluidR3_GM/LICENSE.txt`), stored in three parts because GitHub rejects files over 100 MB.
-
-## Publish on GitHub Pages
-Settings → Pages → Source: *Deploy from a branch* → `main`, `/ (root)`.
-
-## Run locally
-`python3 -m http.server 8000`, then open http://localhost:8000 (opening the file directly will not work).
-
-## Test
-`npm test` (Node 20+).
+## Credits and licences
+- **FluidR3 GM** by Frank Wen, MIT: [licence](soundfonts/FluidR3_GM/LICENSE.txt)
+- **Chakra Petch** and **Share Tech Mono** fonts, SIL Open Font License: [licences](fonts/)
