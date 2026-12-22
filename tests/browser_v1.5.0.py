@@ -1,4 +1,4 @@
-"""browser_v1.4.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.4.0.py
+"""browser_v1.5.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.5.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -156,7 +156,8 @@ def run(p, profile):
     check(any(chip_wav.read_bytes()[44:]), 'chip WAV export has audio')
     page.reload()
     until(lambda: '2A03' in text('#fontBtn'), 'chip restored after reload')
-    for chip in ['opl3', 'opn2', 'sid', 'gb', 'psg', 'scc']:
+    check(page.locator('#chip option').count() == 19, 'all eighteen chips are listed')
+    for chip in ['opl3', 'opll', 'opn2', 'opm', 'vrc6', 'gb', 'snes', 'huc', 'tia', 'sid', 'pokey', 'paula', 'scc', 'pcspk', 'psg', 'sn76489', 'wsg']:
         page.click('#tab-setup'); page.select_option('#chip', chip); page.click('#tab-tracks'); page.click('#play')
         until(lambda: voices() > 0, f'{chip} plays the recorded take'); page.click('#stop')
     page.click('#tab-setup'); page.set_input_files('#file', font)

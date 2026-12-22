@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.4.0
+# Web EMU SF2 MIDI - User Guide v1.5.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -28,13 +28,26 @@ In **Setup**, pick **Sound chip** to play without a SoundFont. Each chip has all
 
 | Chip | Character |
 | --- | --- |
-| OPL3 | 2-operator FM, as on AdLib and Sound Blaster cards |
-| OPN2 | 4-operator FM, as in the Mega Drive |
-| SID | Saw, triangle and pulse through a resonant filter (Commodore 64) |
+| OPL3 | 2-operator FM with several waveforms (AdLib, Sound Blaster) |
+| OPLL | Plainer, grittier 2-operator FM (MSX-MUSIC, Master System FM) |
+| OPN2 | 4-operator FM with a 9-bit output (Mega Drive) |
+| OPM | Clean 4-operator FM with inharmonic bells (arcade, X68000) |
 | 2A03 | NES pulse, stepped triangle and noise |
+| VRC6 | Extra Famicom pulses with many widths, and a staircase saw |
 | Game Boy | Pulse, 4-bit wavetable and noise |
-| PSG | Square waves and noise (AY-3-8910, SN76489) |
+| S-DSP | Smooth, soft samples with more echo (Super Nintendo) |
+| HuC6280 | 5-bit wavetables (PC Engine) |
+| TIA | Square and buzzy polynomial tones (Atari 2600) |
+| SID | Saw, triangle and pulse through a resonant filter (Commodore 64) |
+| POKEY | Square and polynomial distortion (Atari 8-bit) |
+| Paula | 8-bit samples, low-pass filter, wide stereo (Amiga) |
 | SCC | 32-step wavetables (MSX) |
+| PC speaker | One bit: on or off |
+| AY-3-8910 | Square waves and noise |
+| SN76489 | Squares, narrow buzz bass and 2 dB volume steps |
+| Namco WSG | Bright 4-bit arcade wavetables |
+
+TIA and POKEY are kept in tune: the real chips have coarse pitch dividers that miss many notes.
 
 Layer, split, recording, MIDI import and WAV export work as with a SoundFont, and your chip is remembered after a reload. The sounds are original patches in each chip's style: they are not cycle-accurate, do not copy any game or card's instrument bank, and are not limited to the real chip's few voices.
 

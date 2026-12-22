@@ -1,19 +1,19 @@
-// app_v1.4.0.js - controller: audio engine, SoundFont loading, input routing
+// app_v1.5.0.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { CHIPS, createChipFont } from './chips_v1.4.0.js';
-import { parseSF2, findPreset } from './sf2_v1.4.0.js';
-import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.4.0.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.4.0.js';
-import { Piano, noteName } from './keyboard_v1.4.0.js';
-import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.4.0.js';
-import { dbGet, dbSet, dbDelete } from './store_v1.4.0.js';
-import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.4.0.js';
-import { foldLoop, clipToLoop } from './edit_v1.4.0.js';
-import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.4.0.js';
-import { RollEditor } from './editor_v1.4.0.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.4.0.js';
+import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v1.5.0.js';
+import { parseSF2, findPreset } from './sf2_v1.5.0.js';
+import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.5.0.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.5.0.js';
+import { Piano, noteName } from './keyboard_v1.5.0.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.5.0.js';
+import { dbGet, dbSet, dbDelete } from './store_v1.5.0.js';
+import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.5.0.js';
+import { foldLoop, clipToLoop } from './edit_v1.5.0.js';
+import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.5.0.js';
+import { RollEditor } from './editor_v1.5.0.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.5.0.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
@@ -52,7 +52,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.4.0.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v1.5.0.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -1041,7 +1041,7 @@ async function saveWav(tracks, stem) {
       if (err.name === 'AbortError') { state.rendering = false; return; }
     }
   }
-  const worker = new Worker(new URL('./render-worker_v1.4.0.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./render-worker_v1.5.0.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
   const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; status(message, { error }); };
@@ -1103,7 +1103,12 @@ function wire() {
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
   addEventListener('drop', (e) => { document.body.classList.remove('dragging'); if (isFile(e)) { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); } });
   $('hosted').addEventListener('change', (e) => { const entry = state.hosted[e.target.value]; if (e.target.value && entry) { startAudio(); loadHosted(entry, { keep: { kind: 'hosted', name: entry.name, file: entry.file } }); } e.target.value = ''; });
-  for (const [chip, label] of Object.entries(CHIPS)) $('chip').add(new Option(label, chip));
+  for (const [family, chips] of Object.entries(CHIP_GROUPS)) {
+    const group = el('optgroup');
+    group.label = family;
+    for (const [chip, label] of Object.entries(chips)) group.append(new Option(label, chip));
+    $('chip').append(group);
+  }
   $('chip').addEventListener('change', (e) => { if (e.target.value) { startAudio(); loadChip(e.target.value, { keep: true }); } e.target.value = ''; });
   $('urlForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('url').value.trim(); if (v) loadRemote({ url: v }, 'SoundFont', { keep: { kind: 'url', name: 'SoundFont' } }); });
   for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener('click', () => showTab(tab));
@@ -1178,7 +1183,7 @@ async function main() {
   renderTracks();
   state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
   await loadManifest();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.4.0.js').catch(() => {}); // offline use is optional
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.5.0.js').catch(() => {}); // offline use is optional
   if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 

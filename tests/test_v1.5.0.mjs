@@ -1,22 +1,22 @@
-// test_v1.4.0.mjs - run: node --test tests/test_v1.4.0.mjs
+// test_v1.5.0.mjs - run: node --test tests/test_v1.5.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.4.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.4.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.4.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.5.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.5.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.5.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.4.0.js';
-import { parseMidi } from '../js/midi_v1.4.0.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.4.0.js';
-import { chordNotes, arpNote } from '../js/arp_v1.4.0.js';
-import { CHIPS, createChipFont } from '../js/chips_v1.4.0.js';
-import { PROGRAMS, DRUMS } from '../js/gm_v1.4.0.js';
-import { renderWav } from '../js/render_v1.4.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.4.0.js';
+import { parseManifest } from '../js/download_v1.5.0.js';
+import { parseMidi } from '../js/midi_v1.5.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.5.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.5.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v1.5.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v1.5.0.js';
+import { renderWav } from '../js/render_v1.5.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.5.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.4.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.5.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -296,7 +296,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.4.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.5.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -389,7 +389,7 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.4.0.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v1.5.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);

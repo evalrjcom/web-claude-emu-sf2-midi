@@ -1,8 +1,8 @@
-// synth_v1.4.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.5.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { ChipVoice } from './chips_v1.4.0.js';
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.4.0.js';
+import { ChipVoice } from './chips_v1.5.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.5.0.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished

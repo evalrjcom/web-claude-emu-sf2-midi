@@ -1,4 +1,4 @@
-// download_v1.4.0.js - SoundFont downloads: idle timeout, size cap, one polite retry
+// download_v1.5.0.js - SoundFont downloads: idle timeout, size cap, one polite retry
 // on rate limiting, and an on-device cache for large split fonts.
 export const MAX_FONT_BYTES = 1024 ** 3;
 const IDLE_TIMEOUT_MS = 30000;

@@ -1,18 +1,39 @@
-// chips_v1.4.0.js - sound chip emulation. Each chip plays the full General MIDI set from
+// chips_v1.5.0.js - sound chip emulation. Each chip plays the full General MIDI set from
 // the shared patch table, using only the waveforms, operators, volume steps and noise
 // that the hardware style offers. Not cycle accurate, and polyphony is not limited
 // to the original chip's few channels.
-import { PROGRAMS, DRUMS } from './gm_v1.4.0.js';
+import { PROGRAMS, DRUMS } from './gm_v1.5.0.js';
 
-export const CHIPS = Object.freeze({
-  opl3: 'OPL3 FM (AdLib / Sound Blaster)',
-  opn2: 'OPN2 FM (Mega Drive)',
-  sid: 'SID (Commodore 64)',
-  nes: '2A03 (NES)',
-  gb: 'Game Boy',
-  psg: 'PSG (AY-3-8910 / SN76489)',
-  scc: 'SCC wavetable (MSX)',
+/** Menu groups. The keys are stored with the user's choice, so never rename one. */
+export const CHIP_GROUPS = Object.freeze({
+  'FM synthesis': {
+    opl3: 'OPL3 (AdLib / Sound Blaster)',
+    opll: 'OPLL YM2413 (MSX-MUSIC / Master System FM)',
+    opn2: 'OPN2 YM2612 (Mega Drive)',
+    opm: 'OPM YM2151 (arcade / X68000)',
+  },
+  'Game consoles': {
+    nes: '2A03 (NES)',
+    vrc6: 'VRC6 (Famicom expansion)',
+    gb: 'Game Boy',
+    snes: 'S-DSP (Super Nintendo)',
+    huc: 'HuC6280 (PC Engine)',
+    tia: 'TIA (Atari 2600)',
+  },
+  'Home computers': {
+    sid: 'SID (Commodore 64)',
+    pokey: 'POKEY (Atari 8-bit)',
+    paula: 'Paula (Amiga)',
+    scc: 'SCC wavetable (MSX)',
+    pcspk: 'PC speaker',
+  },
+  'PSG and arcade': {
+    psg: 'AY-3-8910 (ZX Spectrum / CPC)',
+    sn76489: 'SN76489 (Master System / BBC Micro)',
+    wsg: 'Namco WSG (Pac-Man era)',
+  },
 });
+export const CHIPS = Object.freeze(Object.assign({}, ...Object.values(CHIP_GROUPS)));
 
 /** A "font" the synth understands: GM programs on bank 0, percussion on bank 128. */
 export function createChipFont(chip) {
@@ -55,14 +76,17 @@ const DUTY = { sq: 0.5, pul: 0.25, nar: 0.125 };
 
 /** 32-step wavetables built from harmonics, quantised to the chip's sample depth. */
 const TABLES = new Map();
-function wavetable(tone, levels) {
-  const key = `${tone}:${levels}`;
+function wavetable(tone, levels, set = '') {
+  const key = `${set}${tone}:${levels}`;
   let table = TABLES.get(key);
   if (!table) {
-    const harmonics = {
+    const harmonics = (set === 'wsg' ? {
+      sin: [1, 0.25], tri: [1, 0.4, 0, 0.15], saw: [1, 0.3, 0.6, 0.1, 0.3], sq: [1, 0, 0.5, 0, 0.4],
+      pul: [0.7, 1, 0.2, 0.5], nar: [0.4, 0.5, 0.7, 1, 0.3, 0.2], org: [1, 1, 0, 0.7, 0, 0, 0, 0.4], bell: [0.8, 0, 0, 0, 1, 0, 0.5],
+    } : {
       sin: [1], tri: [1, 0, -0.11, 0, 0.04], saw: [1, 0.5, 0.33, 0.25, 0.2, 0.17, 0.14], sq: [1, 0, 0.33, 0, 0.2, 0, 0.14],
       pul: [1, 0.7, 0.33, 0, 0.2, 0.23], nar: [0.6, 0.55, 0.5, 0.45, 0.35, 0.25, 0.15, 0.1], org: [1, 0.6, 0.5, 0.4, 0, 0.3, 0, 0.25], bell: [1, 0, 0, 0.6, 0, 0, 0.45, 0, 0, 0.25],
-    }[tone];
+    })[tone];
     table = Float32Array.from({ length: 32 }, (_, i) => harmonics.reduce((sum, a, h) => sum + a * Math.sin((2 * Math.PI * (h + 1) * i) / 32), 0));
     const max = table.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     table = table.map((v) => (Math.round(((v / max + 1) / 2) * levels) / levels) * 2 - 1);
@@ -70,6 +94,23 @@ function wavetable(tone, levels) {
   }
   return table;
 }
+
+/** Bit pattern from a 4- or 5-bit polynomial counter, with its DC offset removed. */
+function polyPattern(bits, tap) {
+  const length = 2 ** bits - 1;
+  const out = new Float32Array(length);
+  let register = length;
+  for (let i = 0; i < length; i++) {
+    out[i] = register & 1 ? 1 : -1;
+    register = (register >> 1) | (((register ^ (register >> tap)) & 1) << (bits - 1));
+  }
+  const mean = out.reduce((a, b) => a + b, 0) / length;
+  return out.map((v) => v - mean);
+}
+const POLY4 = polyPattern(4, 1);
+const POLY5 = polyPattern(5, 2);
+// One pass through a pattern is one period of the note, so buzzes stay in tune.
+const pattern = (table) => (dt, ph) => table[(frac(ph) * table.length) | 0] * 0.8;
 
 /** Linear feedback shift register, as used by NES, Game Boy, PSG and SID noise. */
 function noiseSource(sr, short) {
@@ -103,6 +144,71 @@ function oscillator(chip, p, sr) {
       older = last; last = m;
       return p.add ? 0.6 * (carrier(ph) + 0.6 * m) : (carrier(ph + m * depth) - bias) * scale;
     };
+  }
+  if (chip === 'opll') {
+    // Two operators with only sine and half sine, through a 9-bit DAC.
+    const carrier = OPL_WAVES[tone === 'saw' || tone === 'sq' || tone === 'nar' ? 1 : 0];
+    const bias = carrier === OPL_WAVES[1] ? 1 / Math.PI : 0;
+    const modulator = OPL_WAVES[tone === 'pul' || tone === 'sq' ? 1 : 0];
+    let last = 0, older = 0;
+    return (dt, ph, depth) => {
+      const m = modulator(ph * p.ratio + p.fb * 0.3 * (last + older));
+      older = last; last = m;
+      const x = p.add ? 0.6 * (carrier(ph) + 0.6 * m) : carrier(ph + m * depth * 1.15) - bias;
+      return Math.round(x * 127) / 127;
+    };
+  }
+  if (chip === 'opm') {
+    // Two operator pairs, the second slightly inharmonic (the YM2151's DT2 detune).
+    const dt2 = tone === 'bell' ? 1.41 : 1;
+    let last = 0, older = 0;
+    return (dt, ph, depth) => {
+      const m = sine(ph * p.ratio + p.fb * 0.3 * (last + older));
+      older = last; last = m;
+      if (p.add) return 0.4 * (sine(ph) + 0.6 * sine(ph * 2) + 0.4 * sine(ph * 4) + 0.4 * m);
+      return 0.68 * sine(ph + m * depth) + 0.32 * sine(ph + sine(ph * p.ratio * dt2 * 2) * depth * 0.7);
+    };
+  }
+  if (chip === 'vrc6') {
+    if (tone === 'saw' || tone === 'org') {
+      // The VRC6 saw is a staircase built by an accumulator: seven levels per period.
+      return (dt, ph) => Math.floor(frac(ph + 0.5) * 7) / 3 - 1;
+    }
+    const duty = { sin: 0.5, tri: 7 / 16, sq: 6 / 16, pul: 4 / 16, nar: 2 / 16, bell: 1 / 16 }[tone];
+    return (dt, ph) => pulse(frac(ph), dt, duty);
+  }
+  if (chip === 'huc' || chip === 'wsg') {
+    const table = chip === 'huc' ? wavetable(tone, 31) : wavetable(tone, 15, 'wsg'); // 5-bit and 4-bit samples
+    return (dt, ph) => table[(frac(ph) * 32) | 0];
+  }
+  if (chip === 'snes' || chip === 'paula') {
+    const table = wavetable(tone, chip === 'snes' ? 255 : 127);
+    // The S-DSP interpolates between samples; Paula holds each one.
+    if (chip === 'paula') return (dt, ph) => table[(frac(ph) * 32) | 0];
+    return (dt, ph) => {
+      const x = frac(ph) * 32, i = x | 0;
+      return table[i] + (table[(i + 1) & 31] - table[i]) * (x - i);
+    };
+  }
+  if (chip === 'pokey') {
+    if (tone === 'saw' || tone === 'nar') return pattern(POLY4);
+    if (tone === 'pul' || tone === 'org') return pattern(POLY5);
+    return (dt, ph) => pulse(frac(ph), dt, 0.5);
+  }
+  if (chip === 'tia') {
+    if (tone === 'saw' || tone === 'pul') return pattern(POLY5);
+    if (tone === 'nar' || tone === 'org') return pattern(POLY4);
+    if (tone === 'bell') return (dt, ph) => (frac(ph) < 18 / 31 ? 0.84 : -1.16); // divide-by-31 tone
+    return (dt, ph) => (frac(ph) < 0.5 ? 1 : -1); // raw edges, no band limiting
+  }
+  if (chip === 'pcspk') {
+    const duty = DUTY[tone] ?? 0.5;
+    return (dt, ph) => (frac(ph) < duty ? 1 : -1) - (2 * duty - 1); // one bit, no smoothing
+  }
+  if (chip === 'sn76489') {
+    // Squares only. The classic bass trick is the narrow "periodic noise" pulse.
+    if (tone === 'saw' || tone === 'nar') return (dt, ph) => pulse(frac(ph), dt, 1 / 16);
+    return (dt, ph) => pulse(frac(ph), dt, 0.5);
   }
   if (chip === 'opn2') {
     // Four sine operators. Algorithm: additive for organs, two pairs for bells and
@@ -148,8 +254,14 @@ function oscillator(chip, p, sr) {
   return (dt, ph) => pulse(frac(ph), dt, duty);
 }
 
-const STEPPED = new Set(['nes', 'gb', 'psg']); // 4-bit volume envelopes
-const LEVEL = { opl3: 0.3, opn2: 0.3, sid: 0.24, nes: 0.2, gb: 0.2, psg: 0.18, scc: 0.28 };
+// Chips whose envelopes move in 4-bit volume steps.
+const STEPPED = new Set(['nes', 'vrc6', 'gb', 'psg', 'huc', 'wsg', 'pokey', 'tia']);
+const LEVEL = {
+  opl3: 0.3, opll: 0.3, opn2: 0.3, opm: 0.3, nes: 0.2, vrc6: 0.2, gb: 0.2, snes: 0.3, huc: 0.26,
+  tia: 0.18, sid: 0.24, pokey: 0.19, paula: 0.28, scc: 0.28, pcspk: 0.13, psg: 0.18, sn76489: 0.18, wsg: 0.26,
+};
+/** Fixed output low-pass filters (Hz): the S-DSP's soft sound and the Amiga's analogue filter. */
+const SOFTEN = { snes: 7000, paula: 4900 };
 const SILENT = 0.001;
 
 /** Same interface as the SoundFont voice, so the synth treats both alike. */
@@ -186,7 +298,7 @@ export class ChipVoice {
     // A second voice for detune, fifths or a sub-octave, as tracker music did with a spare channel.
     const second = this.p.fifth ? 1.5 : this.p.sub ? 0.5 : this.p.det ? 2 ** (this.p.det / 1200) : 0;
     this.second = second ? { ratio: second, osc: oscillator(chip, this.p, sr) } : null;
-    this.lfsr = this.noise ? noiseSource(sr, chip === 'nes' && this.drum && this.p.ratio > 1) : null;
+    this.lfsr = this.noise ? noiseSource(sr, (chip === 'nes' || chip === 'sn76489') && this.drum && this.p.ratio > 1) : null;
   }
 
   release() {
@@ -208,8 +320,13 @@ export class ChipVoice {
     else if (this.age < a) this.level = this.age / a;
     else this.level = s + (1 - s) * Math.exp((-6.9 * (this.age - a)) / d);
     const finished = this.released || (s === 0 && this.age > a);
-    if (finished && this.level < (STEPPED.has(this.chip) ? 1 / 30 : SILENT)) this.done = true;
-    return this.done ? 0 : STEPPED.has(this.chip) ? Math.ceil(this.level * 15) / 15 : this.level;
+    // A speaker is only on or off, and the SN76489 attenuates in 2 dB steps.
+    const floor = this.chip === 'pcspk' ? 0.15 : this.chip === 'sn76489' ? 0.04 : STEPPED.has(this.chip) ? 1 / 30 : SILENT;
+    if (finished && this.level < floor) this.done = true;
+    if (this.done) return 0;
+    if (this.chip === 'pcspk') return this.level >= floor || !this.released ? 1 : 0;
+    if (this.chip === 'sn76489') return this.level < floor ? 0 : 10 ** (Math.round(10 * Math.log10(this.level)) / 10);
+    return STEPPED.has(this.chip) ? Math.ceil(this.level * 15) / 15 : this.level;
   }
 
   render(synth, L, R, offset, n) {
@@ -235,12 +352,15 @@ export class ChipVoice {
 
     let amp = env * LEVEL[this.chip] * (this.vel / 127) ** 2 * (ch.cc[7] / 127) ** 2 * (ch.cc[11] / 127) ** 2 * (127 / 100) ** 2;
     if (p.trem) amp *= 0.6 + 0.4 * Math.sin(this.age * 2 * Math.PI * p.trem);
-    const angle = (ch.cc[10] / 127) * (Math.PI / 2);
+    let angle = (ch.cc[10] / 127) * (Math.PI / 2);
+    // Paula wires its channels hard left or right; alternate notes, softened.
+    if (this.chip === 'paula') angle = Math.min(Math.PI / 2, Math.max(0, angle + (this.order % 2 ? 0.45 : -0.45)));
     const targetL = amp * Math.cos(angle), targetR = amp * Math.sin(angle);
     if (this.first) { this.first = false; this.gainL = targetL; this.gainR = targetR; }
     let gl = this.gainL, gr = this.gainR;
     const dl = (targetL - gl) / n, dr = (targetR - gr) / n;
-    const rev = (ch.cc[91] / 127) * 0.2, cho = (ch.cc[93] / 127) * 0.2;
+    const rev = (ch.cc[91] / 127) * (this.chip === 'snes' ? 0.35 : 0.2), // the SNES is known for echo
+       cho = (ch.cc[93] / 127) * 0.2;
 
     // SID: resonant low-pass with a falling cutoff (topology-preserving state variable).
     let g = 0, a1 = 0;
@@ -251,6 +371,7 @@ export class ChipVoice {
       a1 = 1 / (1 + g * (g + 0.6));
     }
 
+    const soften = SOFTEN[this.chip] ? 1 - Math.exp((-2 * Math.PI * SOFTEN[this.chip]) / sr) : 0;
     const noise = this.noise;
     for (let i = 0; i < n; i++) {
       let x = 0;
@@ -267,6 +388,7 @@ export class ChipVoice {
         this.low = 2 * v2 - this.low;
         x = v2;
       }
+      if (soften) x = this.low += soften * (x - this.low); // never with the SID filter
       this.phase += dt;
       if (this.second) this.phase2 += dt * this.second.ratio;
       gl += dl; gr += dr;
