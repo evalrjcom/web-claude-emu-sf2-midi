@@ -1,4 +1,4 @@
-"""browser_v1.8.1.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.8.1.py
+"""browser_v1.9.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.9.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -283,7 +283,7 @@ def run(p, profile):
     page.select_option('#fxTarget', 'track0'); check(page.input_value('#fxPreset') == 'Lo-fi', 'track effect restored')
     page.select_option('#fxPreset', 'Off'); page.select_option('#fxTarget', 'part0'); page.select_option('#fxPreset', 'Off'); page.click('#tab-play')
 
-    # 1.8.1 regressions
+    # 1.9.0 regressions
     def take(*ns, seconds=1.0):
         page.click('#record'); time.sleep(0.2)
         for n in ns: page.evaluate(f'midi(0x90, {n}, 90)')
@@ -310,6 +310,28 @@ def run(p, profile):
     page.evaluate('midi(0x80, 60, 0); midi(0x80, 64, 0); midi(0x80, 67, 0)')
     check(text('#chordName') == '', 'a part with Pedal off is not held by the pedal')
     page.evaluate('midi(0xb0, 64, 0)'); page.locator('.part.upper button', has_text='Pedal').click()
+
+    # backing tracks and the cached chord track
+    page.click('#tab-tracks'); page.click('#clear'); page.click('#tab-back')
+    check(page.locator('#progList button').count() > 50, 'progressions are listed')
+    page.select_option('#backSection', 'bridge'); check(page.locator('#progList button').count() > 5, 'bridge progressions are listed')
+    page.select_option('#backSection', 'all'); page.select_option('#backOrder', 'rare')
+    check(page.text_content('#progList .rank') != '#1', 'order can be reversed'); page.select_option('#backOrder', 'top')
+    page.locator('#progList button').first.click(); page.select_option('#backKey', '0'); page.select_option('#backDrums', 'rock')
+    if os.environ.get('SHOTS'):
+        page.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.3); page.screenshot(path=f"{os.environ['SHOTS']}/backing.png"); page.set_viewport_size({'width': 1200, 'height': 900})
+    page.click('#backPlay'); until(lambda: voices() > 0, 'backing plays'); page.click('#stop')
+    check(page.input_value('#bpm') == '120' and [t.get('gen') for t in tracks()] == ['chords', 'bass', 'drums'], 'three backing tracks at the style tempo')
+    check(all(c in text('#chordBars') for c in ['C', 'G', 'Am', 'F']), 'chord track shows the progression')
+    page.evaluate("document.querySelector('#chordBars button').kept = true")
+    page.click('#tab-play'); page.click('#tab-tracks')
+    check(page.evaluate("document.querySelector('#chordBars button').kept === true"), 'a tab visit does not recalculate the chord track')
+    page.fill('#bpm', '90'); page.press('#bpm', 'Tab')
+    check(page.evaluate("document.querySelector('#chordBars button').kept !== true"), 'a tempo change recalculates it')
+    page.fill('#bpm', '120'); page.press('#bpm', 'Tab')
+    page.click('#tab-back'); page.select_option('#backDrums', 'jazz'); page.click('#backDrumsOnly')
+    check([t['name'] for t in tracks()][-1] == 'Drums: Jazz swing' and len(tracks()) == 3, 'drums only replaces the drums')
+    page.reload(); ready(); page.click('#tab-back'); check(page.input_value('#backDrums') == 'jazz', 'backing choices restored')
 
     # a failed read of saved takes must not overwrite them or delete their fonts
     stored = lambda: page.evaluate("""() => new Promise((ok) => { indexedDB.open('web-emu-sf2-midi').onsuccess = (e) => {

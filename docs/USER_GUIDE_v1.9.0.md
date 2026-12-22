@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.8.1
+# Web EMU SF2 MIDI - User Guide v1.9.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -91,7 +91,14 @@ In Layer or Split, each part can use its own source, for example a SoundFont pia
 The name of what you are playing shows above the keys, with its position: `C/E · 1st inversion` (the part after the slash is the lowest note). Notes held by the sustain pedal count, drum parts do not, and during playback it follows your tracks. It knows triads, sixths, sevenths, altered sevenths, ninths, elevenths and thirteenths. A set with no common name is listed note by note. With scale lock on, the degree in the key is added (`· vi7`) and notes are spelled with flats or sharps to suit the key.
 
 ## Chord track
-The **Tracks** tab lists the chords of your recorded tracks bar by bar, up to two per bar. It updates when you record, edit, import, mute or change the tempo. Tap a bar to move the playback head there, and use **Copy chart** to copy it as text. Drum and muted tracks are ignored, and brief passing notes are left out. It is worked out from the notes, so treat busy passages as a best guess; it assumes 4/4.
+The **Tracks** tab lists the chords of your recorded tracks bar by bar, up to two per bar. It updates when notes, mutes, tempo or key change. Tap a bar to move the playback head there, and use **Copy chart** to copy it as text. Drum and muted tracks are ignored, and brief passing notes are left out. It is worked out from the notes, so treat busy passages as a best guess; it assumes 4/4.
+
+## Backing: progressions, bass and drums
+Open the **Backing** tab. Pick a key and a progression; filter by **Mode** or **Section** (verse, pre-chorus, chorus, bridge, full forms such as 12-bar blues). The list is ordered by how common each progression is, most common first, and **Order** reverses it. That ranking is an estimate, not chart data.
+
+Under **Band**, choose the chord pattern and sound, bass on or off, a drum style and how many times to repeat. **Add and play** or **Add to tracks** creates ordinary tracks, one chord per bar in 4/4, which you can edit, mute, delete and export. Adding again replaces the earlier backing tracks (with Undo); your own takes stay. **Drums only** replaces just the drums and matches the length of your other tracks.
+
+With **Style tempo** on, the drum style sets the tempo, unless you have takes of your own. Changing the tempo later does not stretch tracks that already exist: add the backing again instead.
 
 ## Scale lock
 On the **Sounds** tab, pick a key and a scale. Every key you press, on screen, computer keyboard or MIDI controller, plays the nearest note of that scale (the lower one on a tie), and keys outside it are dimmed. With chord mode on, seven-note scales build chords from the scale itself, so **Major** on D in C major plays D minor. Drum parts and already recorded notes are not changed.

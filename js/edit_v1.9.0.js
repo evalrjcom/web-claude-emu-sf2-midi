@@ -1,4 +1,4 @@
-// edit_v1.8.1.js - note-level editing: quantize, piano-roll changes and loop folding.
+// edit_v1.9.0.js - note-level editing: quantize, piano-roll changes and loop folding.
 // Pure functions; a track's events are [{t, d:[status, d1, d2]}].
 
 export const MIN_NOTE = 0.02;

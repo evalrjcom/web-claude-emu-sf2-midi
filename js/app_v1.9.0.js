@@ -1,22 +1,23 @@
-// app_v1.8.1.js - controller: audio engine, SoundFont loading, input routing
+// app_v1.9.0.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v1.8.1.js';
-import { analyzeChord, chordTimeline, chordChart, romanNumeral, pitchNames, soundingNotes } from './chord_v1.8.1.js';
-import { SCALE_NAMES, inScale, lockedNotes, spellingFor } from './scale_v1.8.1.js';
-import { FX_LIMITS, FX_PRESETS, DELAY_DIVISIONS, sanitizeFx, sanitizeInsert, insertParams, delaySeconds } from './fx_v1.8.1.js';
-import { parseSF2, findPreset } from './sf2_v1.8.1.js';
-import { allocChannel, toEngineEvents, seekEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.8.1.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.8.1.js';
-import { Piano, noteName } from './keyboard_v1.8.1.js';
-import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.8.1.js';
-import { dbGet, dbSet, dbDelete } from './store_v1.8.1.js';
-import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.8.1.js';
-import { foldLoop, clipToLoop } from './edit_v1.8.1.js';
-import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.8.1.js';
-import { RollEditor } from './editor_v1.8.1.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.8.1.js';
+import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v1.9.0.js';
+import { analyzeChord, chordTimeline, chordChart, romanNumeral, pitchNames, soundingNotes } from './chord_v1.9.0.js';
+import { SCALE_NAMES, inScale, lockedNotes, spellingFor } from './scale_v1.9.0.js';
+import { FX_LIMITS, FX_PRESETS, DELAY_DIVISIONS, sanitizeFx, sanitizeInsert, insertParams, delaySeconds } from './fx_v1.9.0.js';
+import { parseSF2, findPreset } from './sf2_v1.9.0.js';
+import { SECTIONS, PATTERNS, DRUMS, listProgressions, progressionNames, PROGRESSIONS, buildBacking, buildDrums } from './backing_v1.9.0.js';
+import { allocChannel, toEngineEvents, seekEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.9.0.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.9.0.js';
+import { Piano, noteName } from './keyboard_v1.9.0.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.9.0.js';
+import { dbGet, dbSet, dbDelete } from './store_v1.9.0.js';
+import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.9.0.js';
+import { foldLoop, clipToLoop } from './edit_v1.9.0.js';
+import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.9.0.js';
+import { RollEditor } from './editor_v1.9.0.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.9.0.js';
 
-const VERSION = '1.8.1';
+const VERSION = '1.9.0';
 const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
@@ -60,7 +61,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.8.1.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v1.9.0.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -212,8 +213,14 @@ function updateChord() {
 // ---- Chord track ------------------------------------------------------------
 let timeline = [];
 let barCount = 0;
+let chordInputs = []; // what the chord track on screen was worked out from
 function renderChordTrack() {
   const { key, scale } = state.setup;
+  // 1.9.0: recalculate only when notes, tempo or key change. Every edit makes a new
+  // events array, so comparing references is enough.
+  const inputs = [bpm(), key, scale, ...state.tracks.flatMap((t) => [t.events, t.muted, t.channel])];
+  if (inputs.length === chordInputs.length && inputs.every((v, i) => v === chordInputs[i])) return;
+  chordInputs = inputs;
   timeline = chordTimeline(state.tracks, bpm(), spellingFor(key, scale));
   const bar = 240 / bpm();
   barCount = timeline.length ? Math.ceil(Math.max(...state.tracks.map(trackDuration)) / bar - 0.02) : 0;
@@ -1554,7 +1561,7 @@ async function saveWav(tracks, stem) {
     discard();
     return fail(`WAV not saved: a take's SoundFont could not be loaded (${err.message})`);
   }
-  const worker = new Worker(new URL('./render-worker_v1.8.1.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./render-worker_v1.9.0.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
   const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; if (error) discard(); status(message, { error }); };
@@ -1590,6 +1597,145 @@ const browser = new PresetBrowser($('browser'), (preset) => {
     if (!playing) send(channel, [0x80, note, 0]);
   }, 350);
 });
+
+// ---- Backing: progressions, bass and drum grooves ---------------------------
+const BACKING_KEY = 'web-emu-sf2-midi:backing';
+const BACKING_IDS = ['backKey', 'backMode', 'backSection', 'backOrder', 'backPattern', 'backSound', 'backBass', 'backDrums', 'backRepeats', 'backTempo'];
+const SOUNDS = [['Piano', 0], ['Electric piano', 4], ['Organ', 16], ['Guitar', 25], ['Strings', 48], ['Synth pad', 89]];
+let chosen = 0; // progression id
+
+const saveBacking = () => save(BACKING_KEY, { chosen, ...Object.fromEntries(BACKING_IDS.map((id) => [id, $(id).value])) });
+
+function renderProgressions() {
+  const list = listProgressions({ section: $('backSection').value, mode: $('backMode').value, leastFirst: $('backOrder').value === 'rare' });
+  const key = Number($('backKey').value);
+  if (list.length && !list.some((p) => p.id === chosen)) chosen = list[0].id;
+  $('progList').replaceChildren(...list.map((p) => {
+    const pick = el('button');
+    pick.type = 'button';
+    pick.setAttribute('aria-pressed', String(p.id === chosen));
+    pick.append(el('span', 'rank', `#${p.rank}`), el('span', 'chords', progressionNames(p, key).join(' – ')),
+      el('span', '', p.chords.join(' – ').replaceAll('b', '♭').replaceAll('#', '♯')),
+      el('small', '', p.sections.map((s) => SECTIONS[s]).join(' · ')));
+    pick.addEventListener('click', () => {
+      chosen = p.id;
+      for (const b of $('progList').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === pick));
+      saveBacking();
+    });
+    const li = el('li');
+    li.append(pick);
+    return li;
+  }));
+}
+
+/** A style's tempo is only applied when no take of your own would fall out of time. */
+function backingInfo() {
+  const style = DRUMS[$('backDrums').value];
+  const mine = state.tracks.some((t) => !t.gen);
+  $('backInfo').textContent = !style ? ''
+    : `${style.label}: ${style.bpm} BPM.${mine ? ' Your own takes are here, so the tempo stays as it is.' : ''}`;
+  $('backDrumsOnly').disabled = !style;
+}
+
+/** Put removed tracks back, on a free channel if theirs has been taken since. */
+function rejoin(current, removed) {
+  const out = [...current];
+  for (const t of removed) {
+    if (t.channel !== 9 && out.some((o) => o.channel === t.channel)) t.channel = allocChannel(out, t.bank);
+    if (t.channel >= 0 && out.length < MAX_TRACKS) out.push(t);
+  }
+  return out;
+}
+
+function addBacking({ drumsOnly = false, play = false } = {}) {
+  if (recording()) return status('Stop recording first', { error: true });
+  if (!state.hasFont) return fail('Load a SoundFont first');
+  const style = DRUMS[$('backDrums').value];
+  const progression = drumsOnly ? null : PROGRESSIONS[chosen];
+  if (drumsOnly && !style) return;
+  stopTransport();
+  releaseKeys();
+
+  const oldBpm = bpm();
+  const tempo = style && $('backTempo').value === 'on' && !state.tracks.some((t) => !t.gen) ? style.bpm : oldBpm;
+  // A new progression replaces the earlier backing; "Drums only" swaps just the drums.
+  const removed = state.tracks.filter((t) => (drumsOnly ? t.gen === 'drums' : t.gen));
+  const kept = state.tracks.filter((t) => !removed.includes(t));
+  const repeats = Number($('backRepeats').value);
+  const longest = Math.max(0, ...kept.map(trackDuration));
+  const bars = progression ? progression.chords.length * repeats
+    : longest ? Math.max(1, Math.ceil(longest / (240 / tempo) - 0.05)) : 4 * repeats;
+
+  const added = [];
+  const make = (gen, name, bank, program, events) => {
+    const channel = allocChannel([...kept, ...added], bank);
+    if (channel < 0) return false;
+    added.push({ name, channel, bank, program, muted: false, source: null, fx: null, gen,
+      events: events.map((e) => ({ t: e.t, d: [(e.d[0] & 0xf0) | channel, e.d[1], e.d[2]] })) });
+    return true;
+  };
+  if (progression) {
+    const names = progressionNames(progression, Number($('backKey').value)).join(' ');
+    const parts = buildBacking({ progression, key: Number($('backKey').value), bpm: tempo, pattern: $('backPattern').value, bars });
+    if (!make('chords', `Chords: ${names}`.slice(0, 64), 0, Number($('backSound').value), parts.chords)
+      || ($('backBass').value === 'on' && !make('bass', 'Bass', 0, 33, parts.bass))) return fail('All melodic channels are used; delete a track first');
+  }
+  if (style) {
+    make('drums', `Drums: ${style.label}`, 128, 0, buildDrums($('backDrums').value, tempo, bars));
+    // Channel 10 holds one kit: join the drum takes that are already there.
+    const other = kept.find((t) => t.channel === 9);
+    if (other) Object.assign(added.at(-1), { program: other.program, source: other.source ?? null, fx: other.fx ?? null });
+  }
+  if (kept.length + added.length > MAX_TRACKS) return fail(`Track limit (${MAX_TRACKS}) reached; delete some first`);
+
+  const setTempo = (value) => { $('bpm').value = value; savePrefs(); sendConfig(); };
+  setTempo(tempo);
+  state.tracks = [...kept, ...added];
+  state.cursor = 0;
+  tracksChanged();
+  backingInfo();
+  status(`Added ${added.length === 1 ? '1 track' : `${added.length} tracks`} (${bars} bars)`, {
+    label: 'Undo',
+    action: () => {
+      stopTransport();
+      state.tracks = rejoin(state.tracks.filter((t) => !added.includes(t)), removed);
+      setTempo(oldBpm);
+      tracksChanged();
+      backingInfo();
+    },
+  });
+  if (!play) return;
+  // A loop would cut the backing to its own length.
+  state.setup.loop = false;
+  $('loop').setAttribute('aria-pressed', 'false');
+  savePrefs();
+  showTab($('tab-tracks'));
+  startTransport(false).catch(fail);
+}
+
+function wireBacking() {
+  pitchNames().forEach((name, i) => $('backKey').add(new Option(name, i)));
+  for (const [value, label] of Object.entries(SECTIONS)) $('backSection').add(new Option(label, value));
+  for (const [value, p] of Object.entries(PATTERNS)) $('backPattern').add(new Option(p.label, value));
+  for (const [label, program] of SOUNDS) $('backSound').add(new Option(label, program));
+  $('backDrums').add(new Option('None', ''));
+  for (const [value, style] of Object.entries(DRUMS)) $('backDrums').add(new Option(`${style.label} · ${style.bpm}`, value));
+  const stored = load(BACKING_KEY);
+  $('backKey').value = state.setup.key;
+  $('backDrums').value = 'pop';
+  for (const id of BACKING_IDS) {
+    const value = stored?.[id];
+    if (typeof value === 'string' && [...$(id).options].some((o) => o.value === value)) $(id).value = value;
+  }
+  if (Number.isInteger(stored?.chosen) && PROGRESSIONS[stored.chosen]) chosen = stored.chosen;
+  renderProgressions();
+  for (const id of BACKING_IDS) $(id).addEventListener('change', () => { renderProgressions(); backingInfo(); saveBacking(); });
+  $('tab-back').addEventListener('click', backingInfo);
+  $('backPlay').addEventListener('click', () => addBacking({ play: true }));
+  $('backAdd').addEventListener('click', () => addBacking());
+  $('backDrumsOnly').addEventListener('click', () => addBacking({ drumsOnly: true }));
+  backingInfo();
+}
 
 function showTab(tab) {
   for (const t of document.querySelectorAll('[role=tab]')) {
@@ -1662,6 +1808,7 @@ function wire() {
   $('bpm').addEventListener('change', () => { sendConfig(); applyParts(); drawTracks(); renderChordTrack(); }); // delay time and bar lines
   wireFx();
   wireScale();
+  wireBacking();
   addEventListener('pagehide', flushTracks);
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushTracks(); });
   // Effect labels on the cards and tracks are refreshed when their tab is opened.
@@ -1710,7 +1857,7 @@ async function main() {
   if (state.restoreFailed) fail('Saved takes could not be read. Reload to try again.');
   state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
   await loadManifest();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.8.1.js').catch(() => {}); // offline use is optional
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.9.0.js').catch(() => {}); // offline use is optional
   if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 

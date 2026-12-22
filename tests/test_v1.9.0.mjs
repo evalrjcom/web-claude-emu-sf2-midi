@@ -1,30 +1,31 @@
-// test_v1.8.1.mjs - run: node --test tests/test_v1.8.1.mjs
+// test_v1.9.0.mjs - run: node --test tests/test_v1.9.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.8.1.js';
-import { Synth, Sequencer } from '../js/synth_v1.8.1.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.8.1.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.9.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.9.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.9.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.8.1.js';
-import { parseMidi } from '../js/midi_v1.8.1.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.8.1.js';
-import { chordNotes, arpNote } from '../js/arp_v1.8.1.js';
-import { CHIPS, createChipFont } from '../js/chips_v1.8.1.js';
-import { PROGRAMS, DRUMS } from '../js/gm_v1.8.1.js';
-import { detectChord } from '../js/chord_v1.8.1.js';
-import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v1.8.1.js';
-import { seekEvents } from '../js/song_v1.8.1.js';
-import { analyzeChord, chordTimeline, chordChart, romanNumeral } from '../js/chord_v1.8.1.js';
-import { lockedNotes, snapNote, spellingFor } from '../js/scale_v1.8.1.js';
-import { delaySeconds } from '../js/fx_v1.8.1.js';
-import { soundingNotes } from '../js/chord_v1.8.1.js';
-import { sanitizeInsert } from '../js/fx_v1.8.1.js';
-import { renderWav } from '../js/render_v1.8.1.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.8.1.js';
+import { parseManifest } from '../js/download_v1.9.0.js';
+import { parseMidi } from '../js/midi_v1.9.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.9.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.9.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v1.9.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v1.9.0.js';
+import { detectChord } from '../js/chord_v1.9.0.js';
+import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v1.9.0.js';
+import { seekEvents } from '../js/song_v1.9.0.js';
+import { analyzeChord, chordTimeline, chordChart, romanNumeral } from '../js/chord_v1.9.0.js';
+import { lockedNotes, snapNote, spellingFor } from '../js/scale_v1.9.0.js';
+import { PROGRESSIONS, listProgressions, progressionNames, parseNumeral, buildBacking, buildDrums, DRUMS as GROOVES, PATTERNS } from '../js/backing_v1.9.0.js';
+import { delaySeconds } from '../js/fx_v1.9.0.js';
+import { soundingNotes } from '../js/chord_v1.9.0.js';
+import { sanitizeInsert } from '../js/fx_v1.9.0.js';
+import { renderWav } from '../js/render_v1.9.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.9.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.8.1.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.9.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -304,7 +305,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.8.1', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.9.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -397,7 +398,7 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.8.1.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v1.9.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
@@ -601,4 +602,39 @@ test('pedal releases over many spans', () => {
   const notes = soundingNotes(events);
   assert.equal(notes.length, 500);
   notes.forEach((n, i) => assert.equal(n.off, i + 0.5));
+});
+
+test('every progression parses, is unique and sorts both ways', () => {
+  assert.equal(new Set(PROGRESSIONS.map((p) => p.chords.join(' '))).size, PROGRESSIONS.length);
+  for (const p of PROGRESSIONS) p.chords.forEach(parseNumeral);
+  assert.deepEqual(progressionNames(PROGRESSIONS[0], 0), ['C', 'G', 'Am', 'F']);
+  assert.deepEqual(progressionNames(PROGRESSIONS.find((p) => p.minor), 9), ['Am', 'F', 'C', 'G']);
+  assert.equal(listProgressions({ leastFirst: true })[0].rank, PROGRESSIONS.length);
+  for (const section of ['verse', 'pre', 'chorus', 'bridge', 'form']) assert.ok(listProgressions({ section }).length, section);
+  assert.throws(() => parseNumeral('H7'));
+});
+
+test('backing and drum tracks are well formed in every style', () => {
+  const sound = (events, end) => {
+    const open = new Set();
+    let last = 0;
+    for (const e of events) {
+      assert.ok(e.t >= last && e.t <= end + 1e-9 && e.d[1] >= 0 && e.d[1] <= 127);
+      last = e.t;
+      const id = `${e.d[0] & 15}:${e.d[1]}`;
+      if ((e.d[0] & 0xf0) === 0x90) { assert.ok(!open.has(id), `overlap ${id} at ${e.t}`); open.add(id); } else { assert.ok(open.delete(id)); }
+    }
+    assert.equal(open.size, 0);
+  };
+  for (const pattern of Object.keys(PATTERNS)) {
+    for (const progression of PROGRESSIONS) {
+      const { chords, bass } = buildBacking({ progression, key: 11, bpm: 100, pattern, bars: progression.chords.length });
+      sound(chords, progression.chords.length * 2.4);
+      sound(bass, progression.chords.length * 2.4);
+    }
+  }
+  for (const [id, style] of Object.entries(GROOVES)) {
+    for (const bar of style.bars) for (const row of Object.values(bar)) assert.ok([12, 16].includes(row.length) && /^[.oxX]+$/.test(row), id);
+    sound(buildDrums(id, style.bpm, 4), 4 * 240 / style.bpm);
+  }
 });

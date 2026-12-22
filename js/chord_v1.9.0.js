@@ -1,5 +1,5 @@
-// chord_v1.8.1.js - chord naming (root, quality, inversion, degree) and the chord track. Pure.
-import { toNotes } from './edit_v1.8.1.js';
+// chord_v1.9.0.js - chord naming (root, quality, inversion, degree) and the chord track. Pure.
+import { toNotes } from './edit_v1.9.0.js';
 
 const MIXED = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const SHARPS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

@@ -1,8 +1,8 @@
-// song_v1.8.1.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.9.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
-import { sanitizeInsert, insertParams } from './fx_v1.8.1.js';
-import { validSource } from './chips_v1.8.1.js';
+import { sanitizeInsert, insertParams } from './fx_v1.9.0.js';
+import { validSource } from './chips_v1.9.0.js';
 
 export const PPQ = 480;
 export const MAX_EVENTS = 200000; // per track
@@ -60,6 +60,7 @@ export function sanitizeTracks(raw) {
       muted: t.muted === true,
       source: validSource(t.source) ? t.source : null,
       fx: sanitizeInsert(t.fx),
+      ...(['chords', 'bass', 'drums'].includes(t.gen) ? { gen: t.gen } : {}), // made by the Backing tab
       events: t.events.slice(0, MAX_EVENTS)
         .filter((e) => e && Number.isFinite(e.t) && e.t >= 0 && e.t <= MAX_SECONDS && Array.isArray(e.d)
           && int(e.d[0], 0x80, 0xef) && int(e.d[1], 0, 127) && int(e.d[2] ?? 0, 0, 127))

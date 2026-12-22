@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.8.1 -->
+<!-- index.html - Web EMU SF2 MIDI v1.9.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,9 +10,9 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <title>Web EMU SF2 MIDI v1.8.1</title>
-  <link rel="stylesheet" href="css/style_v1.8.1.css">
-  <script type="module" src="js/app_v1.8.1.js"></script>
+  <title>Web EMU SF2 MIDI v1.9.0</title>
+  <link rel="stylesheet" href="css/style_v1.9.0.css">
+  <script type="module" src="js/app_v1.9.0.js"></script>
 </head>
 <body>
   <header class="rack">
@@ -46,6 +46,7 @@
     <button type="button" role="tab" id="tab-play" aria-controls="view-play" aria-selected="true">Sounds</button>
     <button type="button" role="tab" id="tab-tracks" aria-controls="view-tracks" aria-selected="false">Tracks <em id="trackCount">0</em></button>
     <button type="button" role="tab" id="tab-fx" aria-controls="view-fx" aria-selected="false">Effects</button>
+    <button type="button" role="tab" id="tab-back" aria-controls="view-back" aria-selected="false">Backing</button>
     <button type="button" role="tab" id="tab-setup" aria-controls="view-setup" aria-selected="false">Setup</button>
   </nav>
   <p id="loading" class="hint" role="status" hidden></p>
@@ -108,6 +109,33 @@
         <label class="field">Delay repeats <input id="fx-feedback" type="range" min="0" max="0.85" step="0.01"><output></output></label>
         <label class="field">Delay time <select id="fxDivision"></select></label>
         <p class="hint">Master effects the whole mix; a part or track has its own effects on top. Both are in WAV export. The delay follows the tempo. MIDI files do not store them.</p>
+      </div>
+    </section>
+
+    <section id="view-back" role="tabpanel" aria-labelledby="tab-back" hidden>
+      <div class="card">
+        <h2>Chord progressions</h2>
+        <label class="field">Key <select id="backKey"></select></label>
+        <label class="field">Mode <select id="backMode"><option value="all">Major and minor</option><option value="major">Major</option><option value="minor">Minor</option></select></label>
+        <label class="field">Section <select id="backSection"></select></label>
+        <label class="field">Order <select id="backOrder"><option value="top">Most popular first</option><option value="rare">Least popular first</option></select></label>
+        <ol id="progList" class="prog-list"></ol>
+        <p class="hint">The popularity order is an estimate of how common each one is, not chart data.</p>
+      </div>
+      <div class="card">
+        <h2>Band</h2>
+        <label class="field">Chord pattern <select id="backPattern"></select></label>
+        <label class="field">Chord sound <select id="backSound"></select></label>
+        <label class="field">Bass line <select id="backBass"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="field">Drum style <select id="backDrums"></select></label>
+        <label class="field">Repeat <select id="backRepeats"><option value="1">1 time</option><option value="2" selected>2 times</option><option value="4">4 times</option></select></label>
+        <label class="field">Style tempo <select id="backTempo"><option value="on">Use it</option><option value="off">Keep mine</option></select></label>
+        <p id="backInfo" class="hint"></p>
+        <div class="actions">
+          <button id="backPlay" type="button" class="btn primary">Add and play</button>
+          <button id="backAdd" type="button" class="btn">Add to tracks</button>
+          <button id="backDrumsOnly" type="button" class="btn">Drums only</button>
+        </div>
       </div>
     </section>
 

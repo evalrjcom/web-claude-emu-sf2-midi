@@ -1,10 +1,10 @@
-// render-worker_v1.8.1.js - WAV export off the UI and audio threads. Audio is written
+// render-worker_v1.9.0.js - WAV export off the UI and audio threads. Audio is written
 // to disk as it renders: into the file the user chose, else into private browser
 // storage (OPFS), and only as a last resort into memory.
-import { createChipFont } from './chips_v1.8.1.js';
-import { parseSF2 } from './sf2_v1.8.1.js';
-import { renderBlocks } from './render_v1.8.1.js';
-import { wavHeader } from './song_v1.8.1.js';
+import { createChipFont } from './chips_v1.9.0.js';
+import { parseSF2 } from './sf2_v1.9.0.js';
+import { renderBlocks } from './render_v1.9.0.js';
+import { wavHeader } from './song_v1.9.0.js';
 
 const FLUSH = 1 << 20; // write about 1 MB at a time
 const PREFIX = 'render-';

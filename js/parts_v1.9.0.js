@@ -1,10 +1,10 @@
-// parts_v1.8.1.js - keyboard setup (single / layer / split). Pure functions.
+// parts_v1.9.0.js - keyboard setup (single / layer / split). Pure functions.
 // Part 0 is "Upper" (the only part in single mode), part 1 is "Lower".
-import { sanitizeInsert } from './fx_v1.8.1.js';
-import { SCALES } from './scale_v1.8.1.js';
-import { validSource } from './chips_v1.8.1.js';
-import { allocChannel } from './song_v1.8.1.js';
-import { CHORDS, ARPS, RATES } from './arp_v1.8.1.js';
+import { sanitizeInsert } from './fx_v1.9.0.js';
+import { SCALES } from './scale_v1.9.0.js';
+import { validSource } from './chips_v1.9.0.js';
+import { allocChannel } from './song_v1.9.0.js';
+import { CHORDS, ARPS, RATES } from './arp_v1.9.0.js';
 
 export const MODES = Object.freeze(['single', 'layer', 'split']);
 

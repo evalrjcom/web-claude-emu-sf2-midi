@@ -1,4 +1,4 @@
-/* style_v1.8.1.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
+/* style_v1.9.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
 @font-face { font-family: 'Chakra'; font-weight: 400; font-display: swap; src: url('../fonts/chakra-petch-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 600; font-display: swap; src: url('../fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 700; font-display: swap; src: url('../fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
@@ -256,3 +256,13 @@ body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed
 .chord-bars button { width: 100%; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; padding: 12px 2px 4px; position: relative; background: #0d0f11; border: 1px solid var(--edge); border-radius: 5px; color: var(--ink); font: .95rem 'LCD', monospace; cursor: pointer; overflow: hidden; }
 .chord-bars button::before { content: attr(data-bar); position: absolute; top: 2px; left: 4px; font-size: .65rem; color: var(--dim); }
 .chord-bars button.now { border-color: var(--rec); box-shadow: 0 0 6px var(--rec); }
+
+/* Backing */
+#view-back .card { max-width: 560px; }
+.prog-list { list-style: none; margin: 8px 0; padding: 0; max-height: 300px; overflow-y: auto; display: grid; gap: 4px; }
+.prog-list button { width: 100%; display: grid; grid-template-columns: 2.6em 1fr; gap: 2px 8px; text-align: left; padding: 8px; background: #0d0f11; border: 1px solid var(--edge); border-radius: 5px; color: var(--ink); cursor: pointer; }
+.prog-list button[aria-pressed=true] { border-color: var(--upper); box-shadow: 0 0 6px var(--upper); }
+.prog-list .rank { grid-row: span 3; font-family: 'LCD', monospace; color: var(--dim); }
+.prog-list .chords { font: 1rem 'LCD', monospace; color: var(--upper); }
+.prog-list small { color: var(--dim); }
+@media (max-width: 640px) { .tabs { gap: 0; padding-left: 6px; padding-right: 6px; } .tabs button { padding: 8px 6px; flex: 1 0 auto; font-size: .9rem; } }
