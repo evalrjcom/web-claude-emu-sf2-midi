@@ -1,7 +1,7 @@
-// worklet_v1.0.0.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.1.0.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { parseSF2 } from './sf2_v1.0.0.js';
-import { Synth, Sequencer } from './synth_v1.0.0.js';
+import { parseSF2 } from './sf2_v1.1.0.js';
+import { Synth, Sequencer } from './synth_v1.1.0.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {
@@ -11,6 +11,7 @@ class SF2Processor extends AudioWorkletProcessor {
     this.playing = false;
     this.channels = [];
     this.ticks = 0;
+    this.peak = 0;
     this.port.onmessage = ({ data }) => this.handle(data);
   }
 
@@ -58,9 +59,15 @@ class SF2Processor extends AudioWorkletProcessor {
       this.playing = false;
       this.port.postMessage({ type: 'ended' });
     }
-    if (++this.ticks >= 40) {
+    for (let i = 0; i < L.length; i++) {
+      const a = Math.abs(L[i]), b = Math.abs(R[i]);
+      if (a > this.peak) this.peak = a;
+      if (b > this.peak) this.peak = b;
+    }
+    if (++this.ticks >= 16) { // ~21 updates a second for the level meter
       this.ticks = 0;
-      this.port.postMessage({ type: 'voices', count: this.synth.activeVoices });
+      this.port.postMessage({ type: 'meter', count: this.synth.activeVoices, peak: this.peak });
+      this.peak = 0;
     }
     return true;
   }

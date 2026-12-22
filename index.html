@@ -1,85 +1,132 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.0.0 -->
+<!-- index.html - Web EMU SF2 MIDI v1.1.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#15171a">
   <link rel="icon" href="data:,">
-  <title>Web EMU SF2 MIDI v1.0.0</title>
-  <link rel="stylesheet" href="css/style_v1.0.0.css">
-  <script type="module" src="js/app_v1.0.0.js"></script>
+  <title>Web EMU SF2 MIDI v1.1.0</title>
+  <link rel="stylesheet" href="css/style_v1.1.0.css">
+  <script type="module" src="js/app_v1.1.0.js"></script>
 </head>
 <body>
-  <header>
-    <h1>Web EMU SF2 MIDI <small>v1.0.0</small></h1>
-    <button id="panic" type="button">Panic</button>
-  </header>
-  <p id="status" role="status">Loading…</p>
-
-  <section aria-labelledby="h-font">
-    <h2 id="h-font">SoundFont</h2>
-    <div class="row">
-      <label class="btn" for="file">Open .sf2 file</label>
-      <input id="file" type="file" accept=".sf2" class="hidden">
-      <select id="hosted" aria-label="SoundFonts hosted with this site"></select>
+  <header class="rack">
+    <div class="brand">
+      <h1>EMU<b>·SF2</b></h1>
+      <button id="fontBtn" type="button" class="font-name" title="Change SoundFont">Loading…</button>
     </div>
-    <form id="urlForm" class="row">
-      <input id="url" type="url" placeholder="https://…/font.sf2" aria-label="SoundFont URL">
-      <button type="submit">Load URL</button>
-    </form>
-    <label class="field">Preset <select id="preset" disabled></select></label>
-  </section>
-
-  <section aria-labelledby="h-play">
-    <h2 id="h-play">Play</h2>
-    <div class="row">
-      <button id="enable" type="button">Enable audio</button>
-      <button id="midi" type="button">Connect MIDI</button>
-      <span id="midiInfo">No MIDI device</span>
+    <div class="transport" role="group" aria-label="Recorder">
+      <button id="record" type="button" class="btn t-rec" aria-label="Record" aria-pressed="false"><i></i><span>Rec</span></button>
+      <button id="play" type="button" class="btn t-play" aria-label="Play"><i></i><span>Play</span></button>
+      <button id="stop" type="button" class="btn t-stop" aria-label="Stop"><i></i><span>Stop</span></button>
+      <output id="time" class="lcd-small">0:00.0</output>
+      <label class="bpm lcd-small"><input id="bpm" type="number" min="20" max="300" value="120" inputmode="numeric" aria-label="Tempo in BPM">BPM</label>
+      <button id="metronome" type="button" class="btn led" aria-pressed="false">Click</button>
+      <button id="countIn" type="button" class="btn led" aria-pressed="false">Count-in</button>
+    </div>
+    <div class="status-strip">
+      <canvas id="meter" width="120" height="10" aria-hidden="true"></canvas>
       <span id="voices">0 voices</span>
+      <span id="midiInfo">No MIDI device</span>
+      <button id="midi" type="button" class="btn small">Connect MIDI</button>
+      <button id="panic" type="button" class="btn small">Panic</button>
     </div>
-    <div class="row">
-      <label>Volume <input id="gain" type="range" min="0" max="1.5" step="0.01" value="0.5"></label>
-      <label>Reverb <input id="reverb" type="range" min="0" max="2" step="0.05" value="1"></label>
-      <label>Velocity <input id="velocity" type="range" min="1" max="127" value="100"></label>
-    </div>
-    <div class="row">
-      <button id="octDown" type="button">Octave −</button>
-      <span id="octave">C3–B4</span>
-      <button id="octUp" type="button">Octave +</button>
-      <button id="sustain" type="button" aria-pressed="false">Sustain</button>
+  </header>
+
+  <button id="enable" type="button" class="banner">Tap to start audio</button>
+  <p id="status" role="status" class="sr"></p>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button type="button" role="tab" id="tab-play" aria-controls="view-play" aria-selected="true">Sounds</button>
+    <button type="button" role="tab" id="tab-tracks" aria-controls="view-tracks" aria-selected="false">Tracks <em id="trackCount">0</em></button>
+    <button type="button" role="tab" id="tab-setup" aria-controls="view-setup" aria-selected="false">Setup</button>
+  </nav>
+
+  <main>
+    <section id="view-play" role="tabpanel" aria-labelledby="tab-play">
+      <div class="modebar">
+        <div class="segmented" role="group" aria-label="Keyboard mode">
+          <button type="button" data-mode="single" aria-pressed="true">Single</button>
+          <button type="button" data-mode="layer" aria-pressed="false">Layer</button>
+          <button type="button" data-mode="split" aria-pressed="false">Split</button>
+        </div>
+        <div id="splitCtl" class="split-ctl" hidden>
+          <span>Split at</span>
+          <button id="splitDown" type="button" class="btn small" aria-label="Move split point down">−</button>
+          <output id="splitName" class="lcd-small">C4</output>
+          <button id="splitUp" type="button" class="btn small" aria-label="Move split point up">+</button>
+          <button id="splitLearn" type="button" class="btn small led" aria-pressed="false">Set by key</button>
+        </div>
+        <button id="swap" type="button" class="btn small" hidden>Swap parts</button>
+      </div>
+      <div id="parts" class="parts"></div>
+    </section>
+
+    <section id="view-tracks" role="tabpanel" aria-labelledby="tab-tracks" hidden>
+      <p id="empty" class="hint">No takes yet. Press Rec, play, then Stop. Record again to layer a new track over it.</p>
+      <ol id="tracks"></ol>
+      <div class="actions">
+        <button id="saveMidi" type="button" class="btn primary">Save MIDI</button>
+        <button id="saveWav" type="button" class="btn primary">Save WAV mix</button>
+        <button id="clear" type="button" class="btn">Delete all</button>
+        <progress id="progress" max="1" value="0" aria-label="WAV render progress" hidden></progress>
+      </div>
+    </section>
+
+    <section id="view-setup" role="tabpanel" aria-labelledby="tab-setup" hidden>
+      <div class="card">
+        <h2>SoundFont</h2>
+        <label class="btn primary" for="file">Open .sf2 file</label>
+        <input id="file" type="file" accept=".sf2" class="sr">
+        <label class="field">On this site <select id="hosted"></select></label>
+        <form id="urlForm" class="field">
+          <input id="url" type="url" placeholder="https://…/font.sf2" aria-label="SoundFont URL">
+          <button type="submit" class="btn">Load URL</button>
+        </form>
+        <p class="hint">You can also drop a .sf2 file anywhere on the page. Files stay in your browser.</p>
+      </div>
+      <div class="card">
+        <h2>Sound and touch</h2>
+        <label class="field">Master volume <input id="gain" type="range" min="0" max="1.5" step="0.01" value="0.5"></label>
+        <label class="field">Reverb amount <input id="reverb" type="range" min="0" max="2" step="0.05" value="1"></label>
+        <label class="field">Key velocity <input id="velocity" type="range" min="1" max="127" value="100"></label>
+        <label class="field">MIDI touch
+          <select id="curve"><option value="1">Normal</option><option value="0.65">Light (louder)</option><option value="1.5">Heavy (softer)</option></select>
+        </label>
+        <p class="hint">Computer keys: Z–M lower row, Q–P upper row, ← → octave, Space sustain.</p>
+      </div>
+      <div class="card">
+        <h2>WAV export</h2>
+        <label class="field">Sample rate <select id="rate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+        <label class="field">Bit depth <select id="bits"><option value="16">16-bit</option><option value="24">24-bit</option><option value="32">32-bit float</option></select></label>
+      </div>
+    </section>
+  </main>
+
+  <footer class="dock">
+    <div class="dock-bar">
+      <button id="octDown" type="button" class="btn small" aria-label="Octave down">◀ Oct</button>
+      <output id="range" class="lcd-small">C3–C5</output>
+      <button id="octUp" type="button" class="btn small" aria-label="Octave up">Oct ▶</button>
+      <button id="sustain" type="button" class="btn small led" aria-pressed="false">Sustain</button>
+      <button id="hide" type="button" class="btn small" aria-pressed="false">Hide keys</button>
     </div>
     <div id="piano" aria-label="On-screen piano"></div>
-  </section>
+  </footer>
 
-  <section aria-labelledby="h-rec">
-    <h2 id="h-rec">Tracks</h2>
-    <div class="row">
-      <button id="record" type="button">● Record</button>
-      <button id="play" type="button">▶ Play</button>
-      <button id="stop" type="button">■ Stop</button>
-      <span id="time">0:00.0</span>
+  <dialog id="browser" aria-label="Choose a preset">
+    <div class="sheet-head">
+      <h2>Choose a sound</h2>
+      <form method="dialog"><button class="btn primary">Done</button></form>
     </div>
-    <div class="row">
-      <label>BPM <input id="bpm" type="number" min="20" max="300" value="120"></label>
-      <label><input id="metronome" type="checkbox"> Metronome</label>
-    </div>
-    <ol id="tracks"></ol>
-    <p id="empty">Press Record and play. Each take becomes its own track; earlier tracks play while you overdub.</p>
-    <div class="row">
-      <button id="saveMidi" type="button">Save MIDI</button>
-      <button id="saveWav" type="button">Save WAV mix</button>
-      <button id="clear" type="button">Delete all</button>
-    </div>
-    <div class="row">
-      <label>Rate <select id="rate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
-      <label>Depth <select id="bits"><option value="16">16-bit</option><option value="24">24-bit</option><option value="32">32-bit float</option></select></label>
-      <progress id="progress" max="1" value="0" hidden></progress>
-    </div>
-  </section>
+    <input type="search" placeholder="Search sounds" aria-label="Search sounds">
+    <div class="chips"></div>
+    <div class="preset-list"></div>
+  </dialog>
 
-  <footer>Keys: Z–M and Q–U play, ← → octave, Space sustain. Your files stay in your browser.</footer>
+  <div id="toast"></div>
 </body>
 </html>

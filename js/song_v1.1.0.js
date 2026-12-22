@@ -1,4 +1,4 @@
-// song_v1.0.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.1.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
 export const PPQ = 480;
@@ -6,9 +6,9 @@ export const MAX_EVENTS = 200000; // per track
 export const MAX_SECONDS = 3600;
 
 /** Free channel for a new take: drums on 10, melodic takes get their own. -1 if full. */
-export function allocChannel(tracks, bank) {
+export function allocChannel(tracks, bank, reserved = []) {
   if (bank === 128) return 9;
-  const used = new Set(tracks.map((t) => t.channel));
+  const used = new Set([...tracks.map((t) => t.channel), ...reserved]);
   for (let c = 0; c < 16; c++) if (c !== 9 && !used.has(c)) return c;
   return -1;
 }
@@ -17,8 +17,12 @@ export function allocChannel(tracks, bank) {
 export function toEngineEvents(tracks, sampleRate) {
   const events = [];
   for (const t of tracks) {
-    events.push({ frame: 0, data: [0xb0 | t.channel, 121, 0] });
-    events.push({ frame: 0, preset: [t.channel, t.bank, t.program] });
+    // Reset the channel, including the mixer values CC121 preserves. `setup` marks
+    // these so an overdub can skip them on a channel that is being played live.
+    for (const [cc, value] of [[121, 0], [7, 100], [10, 64], [91, 40], [93, 0]]) {
+      events.push({ frame: 0, setup: true, data: [0xb0 | t.channel, cc, value] });
+    }
+    events.push({ frame: 0, setup: true, preset: [t.channel, t.bank, t.program] });
   }
   for (const t of tracks) {
     for (const e of t.events) {

@@ -1,16 +1,20 @@
-# Web EMU SF2 MIDI - Developer Guide v1.0.0
+# Web EMU SF2 MIDI - Developer Guide v1.1.0
 
 ## Layout
 | File | Role |
 |---|---|
-| `js/sf2_v1.0.0.js` | SF2 parser and zone/region resolution |
-| `js/synth_v1.0.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
-| `js/worklet_v1.0.0.js` | Real-time AudioWorklet wrapper |
-| `js/render_v1.0.0.js`, `render-worker_v1.0.0.js` | Offline WAV bounce in a Worker |
-| `js/song_v1.0.0.js` | Track model, MIDI writer, WAV encoder |
-| `js/app_v1.0.0.js` | UI, input, recording |
-| `tools/make_demo_sf2_v1.0.0.mjs` | Regenerates the demo SoundFont |
-| `tests/test_v1.0.0.mjs` | Node tests |
+| `js/sf2_v1.1.0.js` | SF2 parser and zone/region resolution |
+| `js/synth_v1.1.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
+| `js/worklet_v1.1.0.js` | Real-time AudioWorklet wrapper |
+| `js/render_v1.1.0.js`, `render-worker_v1.1.0.js` | Offline WAV bounce in a Worker |
+| `js/song_v1.1.0.js` | Track model, MIDI writer, WAV encoder |
+| `js/app_v1.1.0.js` | Controller: audio, loading, input routing, recording, export |
+| `js/parts_v1.1.0.js` | Single/layer/split routing and channel assignment (pure) |
+| `js/keyboard_v1.1.0.js` | On-screen piano |
+| `js/views_v1.1.0.js` | Preset browser, track piano roll, toasts |
+| `fonts/` | Self-hosted Chakra Petch and Share Tech Mono (SIL OFL 1.1, licences alongside) |
+| `tools/make_demo_sf2_v1.1.0.mjs` | Regenerates the demo SoundFont |
+| `tests/test_v1.1.0.mjs` | Node tests |
 
 Live playback and export share `Synth`, so they sound the same (apart from sample rate).
 
@@ -21,6 +25,11 @@ Live playback and export share `Synth`, so they sound the same (apart from sampl
   Linked modulators (a modulator as destination) are ignored.
 - Polyphony: 128 live, 256 offline; released and quiet voices are stolen first.
 - Reverb is Freeverb-style; chorus is a single modulated delay. Neither copies the EMU8000 DSP.
+
+## Parts and channels
+Part 0 is Upper, part 1 Lower. Each active part owns a MIDI channel not used by a track (drums: 10),
+so takes, playback and MIDI export need no special cases. A held key remembers which channels and
+notes it started, so split or mode changes cannot leave notes hanging.
 
 ## Security
 Fonts and stored tracks are untrusted input: chunk sizes and table indices are bounds-checked,

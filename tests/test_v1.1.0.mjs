@@ -1,14 +1,15 @@
-// test_v1.0.0.mjs - run: node --test tests/test_v1.0.0.mjs
+// test_v1.1.0.mjs - run: node --test tests/test_v1.1.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.0.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.0.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.0.0.js';
-import { renderWav } from '../js/render_v1.0.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.1.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.1.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.1.0.js';
+import { renderWav } from '../js/render_v1.1.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup } from '../js/parts_v1.1.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.0.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.1.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -139,6 +140,48 @@ test('track helpers validate and allocate', () => {
   assert.equal(toEngineEvents(takes, SR)[0].frame, 0);
 });
 
+test('single, layer and split route keys to the right parts', () => {
+  const s = defaultSetup();
+  assert.deepEqual(routeKey(s, 40), [{ part: 0, note: 40 }]);
+  s.mode = 'layer';
+  s.parts[1].octave = -1;
+  assert.deepEqual(routeKey(s, 60), [{ part: 0, note: 60 }, { part: 1, note: 48 }]);
+  assert.deepEqual(routeKey(s, 5), [{ part: 0, note: 5 }], 'out-of-range transposed note is dropped');
+  s.mode = 'split';
+  assert.deepEqual(routeKey(s, 59), [{ part: 1, note: 47 }]);
+  assert.deepEqual(routeKey(s, 60), [{ part: 0, note: 60 }]);
+});
+
+test('live parts get distinct free channels', () => {
+  const s = defaultSetup();
+  assert.deepEqual(liveChannels([], s), [0, null]);
+  s.mode = 'split';
+  assert.deepEqual(liveChannels(takes, s), [1, 2]);
+  s.parts[1].bank = 128;
+  assert.deepEqual(liveChannels(takes, s), [1, 9]);
+  assert.equal(drumClash(s), false);
+  s.parts[0].bank = 128;
+  assert.equal(drumClash(s), true);
+  const full = Array.from({ length: 16 }, (_, channel) => ({ channel }));
+  assert.equal(liveChannels(full, defaultSetup(), true), null);
+  assert.deepEqual(liveChannels(full, { ...defaultSetup(), mode: 'layer' }), [15, 14]);
+});
+
+test('stored setup is validated', () => {
+  assert.deepEqual(sanitizeSetup('junk'), defaultSetup());
+  const s = sanitizeSetup({ mode: 'bogus', split: 999, parts: [{ volume: -5, octave: 2, pedal: false }] });
+  assert.equal(s.mode, 'single');
+  assert.equal(s.split, 60);
+  assert.equal(s.parts[0].volume, 100);
+  assert.equal(s.parts[0].octave, 2);
+  assert.equal(s.parts[0].pedal, false);
+});
+
+test('each track starts from a clean mixer', () => {
+  const setup = toEngineEvents([takes[0]], SR).filter((e) => e.setup);
+  assert.deepEqual(setup.filter((e) => e.data).map((e) => e.data[1]), [121, 7, 10, 91, 93]);
+});
+
 test('hostile input is rejected without crashing', () => {
   assert.throws(() => parseSF2(new ArrayBuffer(4)), SF2Error);
   assert.throws(() => parseSF2(load().smpl.buffer.slice(0, 100)), SF2Error);
@@ -171,7 +214,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|html|css|md|json)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.0.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.1.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });

@@ -1,0 +1,65 @@
+// parts_v1.1.0.js - keyboard setup (single / layer / split). Pure functions.
+// Part 0 is "Upper" (the only part in single mode), part 1 is "Lower".
+import { allocChannel } from './song_v1.1.0.js';
+
+export const MODES = Object.freeze(['single', 'layer', 'split']);
+
+export const defaultPart = () => ({
+  bank: 0, program: 0, volume: 100, pan: 64, reverb: 40, chorus: 0, octave: 0, pedal: true, wheels: true,
+});
+
+export const defaultSetup = () => ({ mode: 'single', split: 60, parts: [defaultPart(), defaultPart()] });
+
+/** Mixer field -> MIDI controller, so the mix is recorded and exported with each take. */
+export const PART_CC = Object.freeze({ volume: 7, pan: 10, reverb: 91, chorus: 93 });
+
+export const activeParts = (setup) => (setup.mode === 'single' ? [0] : [0, 1]);
+
+/** Which parts a physical key drives, and the note each one sounds. */
+export function routeKey(setup, key) {
+  const parts = setup.mode === 'layer' ? [0, 1] : setup.mode === 'split' && key < setup.split ? [1] : [0];
+  return parts
+    .map((part) => ({ part, note: key + 12 * setup.parts[part].octave }))
+    .filter((r) => r.note >= 0 && r.note <= 127);
+}
+
+/** True when two active parts would both need the single drum channel. */
+export const drumClash = (setup) => setup.mode !== 'single' && setup.parts[0].bank === 128 && setup.parts[1].bank === 128;
+
+/**
+ * MIDI channel for each part, avoiding recorded tracks. With `strict` (recording)
+ * returns null when channels run out; otherwise falls back so you can still play.
+ */
+export function liveChannels(tracks, setup, strict = false) {
+  const out = [null, null];
+  for (const i of activeParts(setup)) {
+    const taken = out.filter((c) => c !== null);
+    let channel = allocChannel(tracks, setup.parts[i].bank, taken);
+    if (channel < 0) {
+      if (strict) return null;
+      channel = taken.includes(15) ? 14 : 15;
+    }
+    out[i] = channel;
+  }
+  return out;
+}
+
+/** Validate a setup read from browser storage. */
+export function sanitizeSetup(raw) {
+  const setup = defaultSetup();
+  if (!raw || typeof raw !== 'object') return setup;
+  const int = (v, lo, hi, fallback) => (Number.isInteger(v) && v >= lo && v <= hi ? v : fallback);
+  if (MODES.includes(raw.mode)) setup.mode = raw.mode;
+  setup.split = int(raw.split, 1, 127, 60);
+  setup.parts = setup.parts.map((d, i) => {
+    const p = raw.parts?.[i] ?? {};
+    return {
+      bank: int(p.bank, 0, 128, d.bank), program: int(p.program, 0, 127, d.program),
+      volume: int(p.volume, 0, 127, d.volume), pan: int(p.pan, 0, 127, d.pan),
+      reverb: int(p.reverb, 0, 127, d.reverb), chorus: int(p.chorus, 0, 127, d.chorus),
+      octave: int(p.octave, -3, 3, 0),
+      pedal: p.pedal !== false, wheels: p.wheels !== false,
+    };
+  });
+  return setup;
+}
