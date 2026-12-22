@@ -1,4 +1,4 @@
-// views_v1.5.0.js - preset browser, track timeline and toasts. Text is set with
+// views_v1.6.0.js - preset browser, track timeline and toasts. Text is set with
 // textContent only: preset and track names come from untrusted files.
 const FAMILIES = ['Piano', 'Chromatic', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
   'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth FX', 'Ethnic', 'Percussive', 'Effects'];
@@ -36,6 +36,13 @@ export class PresetBrowser {
 
   open(title, presets, current) {
     this.title.textContent = title;
+    this.fill(presets, current);
+    this.dialog.showModal();
+    this.list.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
+  }
+
+  /** Replace the list, for instance after the sound source changed. */
+  fill(presets, current) {
     this.presets = presets;
     this.current = current;
     this.family = 'All';
@@ -43,8 +50,6 @@ export class PresetBrowser {
     const families = ['All', ...new Set(presets.map(familyOf))];
     this.chips.replaceChildren(...families.map((f) => button(f, 'chip', () => { this.family = f; this.render(); })));
     this.render();
-    this.dialog.showModal();
-    this.list.querySelector('[aria-current=true]')?.scrollIntoView({ block: 'center' });
   }
 
   render() {

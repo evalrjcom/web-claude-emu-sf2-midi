@@ -1,8 +1,8 @@
-// worklet_v1.5.0.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.6.0.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { createChipFont } from './chips_v1.5.0.js';
-import { parseSF2 } from './sf2_v1.5.0.js';
-import { Synth, Sequencer } from './synth_v1.5.0.js';
+import { createChipFont } from './chips_v1.6.0.js';
+import { parseSF2 } from './sf2_v1.6.0.js';
+import { Synth, Sequencer } from './synth_v1.6.0.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {
@@ -23,12 +23,14 @@ class SF2Processor extends AudioWorkletProcessor {
       else if (m.type === 'chip') {
         this.stop();
         this.synth.setFont(createChipFont(m.chip));
-      } else if (m.type === 'midiAt') {
+      } else if (m.type === 'addFont') this.synth.fonts.set(m.key, parseSF2(m.buffer));
+      else if (m.type === 'dropFont') this.synth.fonts.delete(m.key);
+      else if (m.type === 'midiAt') {
         let i = this.timed.length;
         while (i > 0 && this.timed[i - 1].time > m.time) i--;
         this.timed.splice(i, 0, m);
       } else if (m.type === 'update') { if (this.playing) this.seq.update(m.events); }
-      else if (m.type === 'preset') this.synth.setPreset(m.channel, m.bank, m.program);
+      else if (m.type === 'preset') this.synth.setPreset(m.channel, m.bank, m.program, m.source);
       else if (m.type === 'font') {
         this.stop();
         this.synth.setFont(parseSF2(m.buffer));

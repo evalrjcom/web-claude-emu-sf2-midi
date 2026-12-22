@@ -1,15 +1,16 @@
-// render_v1.5.0.js - offline bounce of tracks to WAV chunks (used by the worker and tests).
-import { Synth, Sequencer } from './synth_v1.5.0.js';
-import { MAX_SECONDS, toEngineEvents, trackDuration, wavHeader, encodeBlock } from './song_v1.5.0.js';
+// render_v1.6.0.js - offline bounce of tracks to WAV chunks (used by the worker and tests).
+import { Synth, Sequencer } from './synth_v1.6.0.js';
+import { MAX_SECONDS, toEngineEvents, trackDuration, wavHeader, encodeBlock } from './song_v1.6.0.js';
 
 const SIZE = 4096;
 const MAX_TAIL = 30; // seconds of release/reverb after the last event
 
 /** Render block by block so the caller can write each one away. Returns the frame count. */
-export function* renderBlocks(font, tracks, { sampleRate = 44100, bits = 16, gain = 0.5, reverb = 1, onProgress } = {}) {
+export function* renderBlocks(font, tracks, { sampleRate = 44100, bits = 16, gain = 0.5, reverb = 1, onProgress, fonts = [] } = {}) {
   if (![16, 24, 32].includes(bits)) throw new RangeError('Unsupported bit depth');
   const synth = new Synth(sampleRate, 256);
   synth.setFont(font);
+  for (const [key, extra] of fonts) synth.fonts.set(key, extra);
   synth.gain = gain;
   synth.reverbLevel = reverb;
   const seq = new Sequencer(synth);

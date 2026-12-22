@@ -1,8 +1,8 @@
-// chips_v1.5.0.js - sound chip emulation. Each chip plays the full General MIDI set from
+// chips_v1.6.0.js - sound chip emulation. Each chip plays the full General MIDI set from
 // the shared patch table, using only the waveforms, operators, volume steps and noise
 // that the hardware style offers. Not cycle accurate, and polyphony is not limited
 // to the original chip's few channels.
-import { PROGRAMS, DRUMS } from './gm_v1.5.0.js';
+import { PROGRAMS, DRUMS } from './gm_v1.6.0.js';
 
 /** Menu groups. The keys are stored with the user's choice, so never rename one. */
 export const CHIP_GROUPS = Object.freeze({
@@ -34,6 +34,10 @@ export const CHIP_GROUPS = Object.freeze({
   },
 });
 export const CHIPS = Object.freeze(Object.assign({}, ...Object.values(CHIP_GROUPS)));
+
+/** A part or take may name its own sound source; null follows the Setup choice. */
+export const validSource = (s) => typeof s === 'string' && s.length <= 260
+  && (/^(hosted|file):./.test(s) || (s.startsWith('chip:') && Object.hasOwn(CHIPS, s.slice(5))));
 
 /** A "font" the synth understands: GM programs on bank 0, percussion on bank 128. */
 export function createChipFont(chip) {
@@ -266,8 +270,7 @@ const SILENT = 0.001;
 
 /** Same interface as the SoundFont voice, so the synth treats both alike. */
 export class ChipVoice {
-  constructor(synth, ch, note, vel) {
-    const chip = synth.font.chip;
+  constructor(synth, ch, note, vel, chip) {
     const sr = synth.sr;
     this.ch = ch; this.channel = ch.index; this.note = note; this.vel = vel; this.chip = chip;
     this.order = synth.noteCounter;

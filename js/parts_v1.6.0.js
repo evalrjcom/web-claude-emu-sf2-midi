@@ -1,13 +1,14 @@
-// parts_v1.5.0.js - keyboard setup (single / layer / split). Pure functions.
+// parts_v1.6.0.js - keyboard setup (single / layer / split). Pure functions.
 // Part 0 is "Upper" (the only part in single mode), part 1 is "Lower".
-import { allocChannel } from './song_v1.5.0.js';
-import { CHORDS, ARPS, RATES } from './arp_v1.5.0.js';
+import { validSource } from './chips_v1.6.0.js';
+import { allocChannel } from './song_v1.6.0.js';
+import { CHORDS, ARPS, RATES } from './arp_v1.6.0.js';
 
 export const MODES = Object.freeze(['single', 'layer', 'split']);
 
 export const defaultPart = () => ({
   bank: 0, program: 0, volume: 100, pan: 64, reverb: 40, chorus: 0, octave: 0, pedal: true, wheels: true,
-  chord: 'off', arp: 'off', rate: '1/8', span: 1,
+  chord: 'off', arp: 'off', rate: '1/8', span: 1, source: null,
 });
 
 export const defaultSetup = () => ({ mode: 'single', split: 60, loop: false, bars: 2, parts: [defaultPart(), defaultPart()] });
@@ -78,6 +79,7 @@ export function sanitizeSetup(raw) {
       octave: int(p.octave, -3, 3, 0),
       pedal: p.pedal !== false, wheels: p.wheels !== false,
       chord: pick(CHORDS, p.chord, 'off'), arp: pick(ARPS, p.arp, 'off'), rate: pick(RATES, p.rate, '1/8'), span: int(p.span, 1, 3, 1),
+      source: validSource(p.source) ? p.source : null,
     };
   });
   return setup;

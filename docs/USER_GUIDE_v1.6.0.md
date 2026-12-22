@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.5.0
+# Web EMU SF2 MIDI - User Guide v1.6.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -66,6 +66,16 @@ Each part has Volume, Pan, Reverb and Chorus (double-click a slider to reset it)
 **Pedal** and **Wheels** choose whether that part follows the sustain pedal and the bend/mod/aftertouch
 controls, for example to keep a split bass dry. **Swap parts** exchanges Upper and Lower.
 Only one part can be a drum kit.
+
+### A different source for each part
+
+Tap a part's LCD, then pick **Source** at the top of the list:
+
+- **Same as Setup** follows whatever you load in Setup.
+- **SoundFonts** lists the fonts on this site and any you have opened. **Open .sf2** adds one for this part only.
+- The chip groups list all 18 sound chips.
+
+In Layer or Split, each part can use its own source, for example a SoundFont piano over a SID bass. Recorded tracks remember their source for playback and WAV export. MIDI files do not store it. Every extra SoundFont uses more memory, so two large fonts may be too much for a phone.
 
 ## Play
 - **Tap to start audio**: browsers need one tap or click before sound starts.

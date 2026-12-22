@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.5.0 -->
+<!-- index.html - Web EMU SF2 MIDI v1.6.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,9 +10,9 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <title>Web EMU SF2 MIDI v1.5.0</title>
-  <link rel="stylesheet" href="css/style_v1.5.0.css">
-  <script type="module" src="js/app_v1.5.0.js"></script>
+  <title>Web EMU SF2 MIDI v1.6.0</title>
+  <link rel="stylesheet" href="css/style_v1.6.0.css">
+  <script type="module" src="js/app_v1.6.0.js"></script>
 </head>
 <body>
   <header class="rack">
@@ -128,6 +128,11 @@
     <div class="sheet-head">
       <h2>Choose a sound</h2>
       <form method="dialog"><button class="btn primary">Done</button></form>
+    </div>
+    <div class="source-row">
+      <label>Source <select id="srcSelect"></select></label>
+      <label class="btn small" for="srcFile">Open .sf2</label>
+      <input id="srcFile" type="file" accept=".sf2" class="sr">
     </div>
     <input type="search" placeholder="Search sounds" aria-label="Search sounds">
     <div class="chips"></div>

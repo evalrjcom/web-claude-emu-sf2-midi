@@ -1,5 +1,7 @@
-// song_v1.5.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.6.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
+
+import { validSource } from './chips_v1.6.0.js';
 
 export const PPQ = 480;
 export const MAX_EVENTS = 200000; // per track
@@ -23,7 +25,7 @@ export function toEngineEvents(tracks, sampleRate) {
     for (const [cc, value] of [[121, 0], [7, 100], [10, 64], [91, 40], [93, 0]]) {
       events.push({ frame: 0, setup: true, data: [0xb0 | t.channel, cc, value] });
     }
-    events.push({ frame: 0, setup: true, preset: [t.channel, t.bank, t.program] });
+    events.push({ frame: 0, setup: true, preset: [t.channel, t.bank, t.program, t.source ?? null] });
   }
   for (const t of tracks) {
     for (const e of t.events) {
@@ -44,6 +46,7 @@ export function sanitizeTracks(raw) {
       name: String(t.name ?? 'Track').slice(0, 64),
       channel: t.channel, bank: t.bank, program: t.program,
       muted: t.muted === true,
+      source: validSource(t.source) ? t.source : null,
       events: t.events.slice(0, MAX_EVENTS)
         .filter((e) => e && Number.isFinite(e.t) && e.t >= 0 && e.t <= MAX_SECONDS && Array.isArray(e.d)
           && int(e.d[0], 0x80, 0xef) && int(e.d[1], 0, 127) && int(e.d[2] ?? 0, 0, 127))

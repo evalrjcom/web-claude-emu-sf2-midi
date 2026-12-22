@@ -1,22 +1,22 @@
-// test_v1.5.0.mjs - run: node --test tests/test_v1.5.0.mjs
+// test_v1.6.0.mjs - run: node --test tests/test_v1.6.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.5.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.5.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.5.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.6.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.6.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.6.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.5.0.js';
-import { parseMidi } from '../js/midi_v1.5.0.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.5.0.js';
-import { chordNotes, arpNote } from '../js/arp_v1.5.0.js';
-import { CHIPS, createChipFont } from '../js/chips_v1.5.0.js';
-import { PROGRAMS, DRUMS } from '../js/gm_v1.5.0.js';
-import { renderWav } from '../js/render_v1.5.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.5.0.js';
+import { parseManifest } from '../js/download_v1.6.0.js';
+import { parseMidi } from '../js/midi_v1.6.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.6.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.6.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v1.6.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v1.6.0.js';
+import { renderWav } from '../js/render_v1.6.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.6.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.5.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.6.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -296,7 +296,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.5.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.6.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -389,7 +389,7 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.5.0.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v1.6.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
@@ -455,4 +455,25 @@ test('chips sound different from each other, and export to WAV', () => {
   const [header, ...blocks] = renderWav(createChipFont('nes'), tracks, { sampleRate: SR });
   assert.equal(header.length, 44);
   assert.ok(blocks.some((b) => b.some((x) => x !== 0)));
+});
+
+test('each channel can play its own sound source, and takes keep it', () => {
+  const sound = (source) => {
+    const s = chipSynth('nes');
+    s.setPreset(0, 0, 0, source);
+    s.send([0x90, 60, 100]);
+    return run(s, 0.1).L.slice(2000, 2040).join();
+  };
+  assert.equal(sound(null), sound('file:not-loaded.sf2')); // falls back to the main font
+  assert.equal(sound(null), sound('chip:__proto__'));
+  assert.notEqual(sound(null), sound('chip:opl3'));
+
+  const take = (source) => ({ name: 'a', channel: 0, bank: 0, program: 0, muted: false, source, events: [{ t: 0, d: [0x90, 60, 100] }, { t: 0.2, d: [0x80, 60, 0] }] });
+  const wav = (source) => Buffer.concat(renderWav(createChipFont('nes'), [take(source)], { sampleRate: SR, bits: 32 }).slice(1)).toString('base64');
+  assert.equal(wav(null), wav(null));
+  assert.notEqual(wav(null), wav('chip:sid'));
+  assert.equal(sanitizeTracks([take('chip:sid')])[0].source, 'chip:sid');
+  assert.equal(sanitizeTracks([take('javascript:1')])[0].source, null);
+  assert.equal(sanitizeSetup({ parts: [{ source: 'chip:gb' }, { source: 'chip:nope' }] }).parts[0].source, 'chip:gb');
+  assert.equal(sanitizeSetup({ parts: [{}, { source: 'chip:nope' }] }).parts[1].source, null);
 });

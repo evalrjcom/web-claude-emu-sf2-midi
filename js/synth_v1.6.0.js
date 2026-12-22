@@ -1,8 +1,8 @@
-// synth_v1.5.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.6.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { ChipVoice } from './chips_v1.5.0.js';
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.5.0.js';
+import { ChipVoice, createChipFont, validSource } from './chips_v1.6.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.6.0.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished
@@ -114,7 +114,8 @@ class Envelope {
 }
 
 class Voice {
-  constructor(synth, ch, note, vel, region) {
+  constructor(synth, ch, note, vel, region, font) {
+    this.data = font.smpl; // a voice keeps its own samples: channels can use different fonts
     const g = region.gens;
     const s = region.sample;
     this.ch = ch;
@@ -137,7 +138,7 @@ class Voice {
     this.mods = region.mods ??= DEFAULT_MODS.filter((d) => !region.instMods.some((m) => sameMod(d, m)))
       .concat(region.instMods, region.presetMods);
 
-    const len = synth.font.smpl.length;
+    const len = this.data.length;
     this.start = clamp(s.start + g[GEN.startOfs] + g[GEN.startCoarse] * 32768, 0, len - 1);
     this.end = clamp(s.end + g[GEN.endOfs] + g[GEN.endCoarse] * 32768, this.start + 1, len);
     this.loopStart = clamp(s.loopStart + g[GEN.loopStartOfs] + g[GEN.loopStartCoarse] * 32768, this.start, this.end);
@@ -250,7 +251,7 @@ class Voice {
     const cho = clamp(g[GEN.chorusSend] / 1000, 0, 1);
     const revBus = synth.reverbBus, choBus = synth.chorusBus;
 
-    const data = synth.font.smpl;
+    const data = this.data;
     const looping = this.loopMode === 1 || (this.loopMode === 3 && !this.released);
     const ls = this.loopStart, le = this.loopEnd, loopLen = le - ls, end = this.end, start = this.start;
     let pos = this.pos, z1 = this.z1, z2 = this.z2;
@@ -374,6 +375,7 @@ class Channel {
   constructor(index) {
     this.index = index;
     this.bank = index === DRUM_CH ? 128 : 0;
+    this.source = null; // key into Synth.fonts; null = the main font
     this.program = 0;
     this.cc = new Uint8Array(128);
     this.polyPressure = new Uint8Array(128);
@@ -398,6 +400,7 @@ export class Synth {
     this.sr = sampleRate;
     this.maxVoices = maxVoices;
     this.font = null;
+    this.fonts = new Map(); // extra sources, per channel
     this.voices = [];
     this.channels = Array.from({ length: 16 }, (_, i) => new Channel(i));
     this.noteCounter = 0;
@@ -415,8 +418,17 @@ export class Synth {
     this.font = font;
   }
 
-  setPreset(channel, bank, program) {
+  /** The font for a source; an unknown or unloaded one falls back to the main font. */
+  fontFor(source) {
+    if (!source) return this.font;
+    let font = this.fonts.get(source);
+    if (!font && source.startsWith('chip:') && validSource(source)) this.fonts.set(source, font = createChipFont(source.slice(5)));
+    return font ?? this.font;
+  }
+
+  setPreset(channel, bank, program, source = null) {
     const ch = this.channels[channel & 15];
+    ch.source = source;
     ch.bank = bank;
     ch.program = program & 127;
   }
@@ -441,18 +453,19 @@ export class Synth {
   }
 
   noteOn(ch, note, vel) {
-    if (!this.font) return;
+    const font = this.fontFor(ch.source);
+    if (!font) return;
     // A sound chip has no sample regions: one generated voice per note.
-    const chip = this.font.chip;
+    const chip = font.chip;
     // FIX: cap layers per note; a crafted font could otherwise request thousands.
-    const regions = chip ? [null] : regionsFor(this.font, findPreset(this.font, ch.bank, ch.program), note, vel).slice(0, 64);
+    const regions = chip ? [null] : regionsFor(font, findPreset(font, ch.bank, ch.program), note, vel).slice(0, 64);
     this.noteCounter++;
     for (const v of this.voices) {
       if (v.ch !== ch) continue;
       if (v.note === note && !v.released) v.release(); // retrigger
     }
     for (const region of regions) {
-      const voice = chip ? new ChipVoice(this, ch, note, vel) : null;
+      const voice = chip ? new ChipVoice(this, ch, note, vel, chip) : null;
       const cls = voice ? voice.base[GEN.exclusiveClass] : region.gens[GEN.exclusiveClass];
       if (cls > 0) {
         for (const v of this.voices) {
@@ -460,7 +473,7 @@ export class Synth {
         }
       }
       if (this.voices.length >= this.maxVoices) this.steal();
-      this.voices.push(voice ?? new Voice(this, ch, note, vel, region));
+      this.voices.push(voice ?? new Voice(this, ch, note, vel, region, font));
     }
   }
 
@@ -548,7 +561,7 @@ function softClip(x) {
 
 /**
  * Frame-accurate event player on top of a Synth. Events: {frame, data} or
- * {frame, preset:[channel, bank, program]}, sorted by frame.
+ * {frame, preset:[channel, bank, program, source]}, sorted by frame.
  */
 export class Sequencer {
   constructor(synth) {

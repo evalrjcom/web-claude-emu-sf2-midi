@@ -1,4 +1,4 @@
-"""browser_v1.5.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.5.0.py
+"""browser_v1.6.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.6.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -162,6 +162,50 @@ def run(p, profile):
         until(lambda: voices() > 0, f'{chip} plays the recorded take'); page.click('#stop')
     page.click('#tab-setup'); page.set_input_files('#file', font)
     until(lambda: 'My  Font' in text('#fontBtn'), 'back to a SoundFont')
+    time.sleep(0.5)
+
+    # a changing voice count leaves the transport where it is
+    where = lambda: page.evaluate("['record','play','stop'].map((id) => JSON.stringify(document.getElementById(id).getBoundingClientRect()))")
+    for size in [(1200, 900), (900, 800), (700, 800)]:
+        page.set_viewport_size({'width': size[0], 'height': size[1]})
+        seen = []
+        for count in ['0 voices', '1 voices', '88 voices', '256 voices']:
+            page.evaluate('(t) => { document.getElementById("voices").textContent = t; }', count)
+            seen.append(where())
+        check(all(s == seen[0] for s in seen), f'transport does not move at {size[0]}px')
+    page.set_viewport_size({'width': 1200, 'height': 900})
+
+    # layer two different sources, picked from each LCD
+    page.click('#tab-tracks'); page.click('#clear'); page.click('#tab-play'); page.click('[data-mode="layer"]')
+    page.click('.part.upper .lcd'); page.select_option('#srcSelect', 'chip:sid')
+    until(lambda: 'SID' in text('.part.upper .lcd .src'), 'upper part takes a chip')
+    page.click('#browser .sheet-head button')
+    page.click('.part.lower .lcd'); page.set_input_files('#srcFile', {'name': 'Second.sf2', 'mimeType': 'application/octet-stream', 'buffer': font.read_bytes()})
+    until(lambda: 'Second.sf2' in text('.part.lower .lcd .src'), 'lower part takes its own SoundFont')
+    page.click('#browser .sheet-head button')
+    page.click('#tab-setup'); page.select_option('#chip', 'nes')
+    until(lambda: '2A03' in text('#fontBtn') and 'Second.sf2' in text('.part.lower .lcd .src') and 'SID' in text('.part.upper .lcd .src'), 'parts keep their source when Setup changes')
+    page.click('#tab-play'); page.keyboard.down('KeyQ'); until(lambda: voices() >= 2, 'both sources play'); page.keyboard.up('KeyQ')
+    page.click('#midi'); page.click('#record'); time.sleep(0.2); page.evaluate('midi(0x90, 60, 100)'); time.sleep(0.3); page.evaluate('midi(0x80, 60, 0)'); page.click('#stop')
+    until(lambda: sorted(t['source'] for t in tracks()) == ['chip:sid', 'file:Second.sf2'], 'takes remember their source')
+    page.click('#tab-tracks')
+    with page.expect_download(timeout=60000) as info:
+        page.click('#saveWav')
+    both = Path(profile) / 'both.wav'
+    info.value.save_as(both)
+    check(any(both.read_bytes()[44:]), 'WAV export of mixed sources has audio')
+    page.reload()
+    until(lambda: 'Second.sf2' in (text('#parts') or '') and 'SID' in text('#parts'), 'part sources restored after reload')
+    page.click('#tab-tracks'); page.click('#play'); until(lambda: voices() >= 2, 'restored takes play'); page.click('#stop')
+    if os.environ.get('SHOTS'):
+        page.set_viewport_size({'width': 390, 'height': 844}); page.click('#tab-play'); time.sleep(0.3)
+        page.screenshot(path=f"{os.environ['SHOTS']}/layer.png")
+        page.click('.part.lower .lcd'); time.sleep(0.3); page.screenshot(path=f"{os.environ['SHOTS']}/picker.png")
+        page.click('#browser .sheet-head button'); page.set_viewport_size({'width': 1200, 'height': 900})
+    page.click('#tab-play'); page.click('[data-mode="single"]')
+    page.click('.part.upper .lcd'); page.select_option('#srcSelect', ''); page.click('#browser .sheet-head button')
+    page.click('#tab-setup'); page.set_input_files('#file', font)
+    until(lambda: 'My  Font' in text('#fontBtn'), 'back to one source')
     time.sleep(0.5)
 
     # phone layout

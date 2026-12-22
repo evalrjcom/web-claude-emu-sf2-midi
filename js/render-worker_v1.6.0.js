@@ -1,10 +1,10 @@
-// render-worker_v1.5.0.js - WAV export off the UI and audio threads. Audio is written
+// render-worker_v1.6.0.js - WAV export off the UI and audio threads. Audio is written
 // to disk as it renders: into the file the user chose, else into private browser
 // storage (OPFS), and only as a last resort into memory.
-import { createChipFont } from './chips_v1.5.0.js';
-import { parseSF2 } from './sf2_v1.5.0.js';
-import { renderBlocks } from './render_v1.5.0.js';
-import { wavHeader } from './song_v1.5.0.js';
+import { createChipFont } from './chips_v1.6.0.js';
+import { parseSF2 } from './sf2_v1.6.0.js';
+import { renderBlocks } from './render_v1.6.0.js';
+import { wavHeader } from './song_v1.6.0.js';
 
 const FLUSH = 1 << 20; // write about 1 MB at a time
 const PREFIX = 'render-';
@@ -49,10 +49,12 @@ self.onmessage = async ({ data }) => {
   let sink;
   try {
     const font = data.chip ? createChipFont(data.chip) : parseSF2(await data.font.arrayBuffer());
+    const fonts = [];
+    for (const { key, blob } of data.fonts ?? []) fonts.push([key, parseSF2(await blob.arrayBuffer())]);
     sink = data.handle ? await fileSink(data.handle) : await opfsSink().catch(() => memorySink());
     const { sampleRate, bits } = data.options;
     await sink.write(wavHeader(0, sampleRate, bits)); // placeholder, same size as the final one
-    const blocks = renderBlocks(font, data.tracks, { ...data.options, onProgress: (p) => self.postMessage({ progress: p }) });
+    const blocks = renderBlocks(font, data.tracks, { ...data.options, fonts, onProgress: (p) => self.postMessage({ progress: p }) });
     let batch = [], size = 0, next;
     const flush = async () => {
       if (!size) return;
