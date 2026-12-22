@@ -1,12 +1,12 @@
-// render_v1.7.0.js - offline bounce of tracks to WAV chunks (used by the worker and tests).
-import { Synth, Sequencer } from './synth_v1.7.0.js';
-import { MAX_SECONDS, toEngineEvents, trackDuration, wavHeader, encodeBlock } from './song_v1.7.0.js';
+// render_v1.8.0.js - offline bounce of tracks to WAV chunks (used by the worker and tests).
+import { Synth, Sequencer } from './synth_v1.8.0.js';
+import { MAX_SECONDS, toEngineEvents, trackDuration, wavHeader, encodeBlock } from './song_v1.8.0.js';
 
 const SIZE = 4096;
 const MAX_TAIL = 30; // seconds of release/reverb after the last event
 
 /** Render block by block so the caller can write each one away. Returns the frame count. */
-export function* renderBlocks(font, tracks, { sampleRate = 44100, bits = 16, gain = 0.5, reverb = 1, onProgress, fonts = [], fx } = {}) {
+export function* renderBlocks(font, tracks, { sampleRate = 44100, bits = 16, gain = 0.5, reverb = 1, onProgress, fonts = [], fx, bpm = 120 } = {}) {
   if (![16, 24, 32].includes(bits)) throw new RangeError('Unsupported bit depth');
   const synth = new Synth(sampleRate, 256);
   synth.setFont(font);
@@ -15,7 +15,7 @@ export function* renderBlocks(font, tracks, { sampleRate = 44100, bits = 16, gai
   synth.reverbLevel = reverb;
   synth.fx.set(fx);
   const seq = new Sequencer(synth);
-  seq.load(toEngineEvents(tracks, sampleRate));
+  seq.load(toEngineEvents(tracks, sampleRate, bpm));
 
   const songEnd = Math.min(MAX_SECONDS, Math.max(0, ...tracks.map(trackDuration)));
   const endFrame = Math.ceil(songEnd * sampleRate);
@@ -40,7 +40,7 @@ export function* renderBlocks(font, tracks, { sampleRate = 44100, bits = 16, gai
       }
       // Wait longer than one delay time, or the file could end between two echoes.
       silent = synth.activeVoices === 0 && isQuiet(L) && isQuiet(R) ? silent + SIZE : 0;
-      if (silent > synth.fx.gap * sampleRate) break;
+      if (silent > synth.fxGap * sampleRate) break;
     }
   }
   return frames;

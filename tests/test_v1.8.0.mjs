@@ -1,25 +1,28 @@
-// test_v1.7.0.mjs - run: node --test tests/test_v1.7.0.mjs
+// test_v1.8.0.mjs - run: node --test tests/test_v1.8.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.7.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.7.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.7.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.8.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.8.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.8.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.7.0.js';
-import { parseMidi } from '../js/midi_v1.7.0.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.7.0.js';
-import { chordNotes, arpNote } from '../js/arp_v1.7.0.js';
-import { CHIPS, createChipFont } from '../js/chips_v1.7.0.js';
-import { PROGRAMS, DRUMS } from '../js/gm_v1.7.0.js';
-import { detectChord } from '../js/chord_v1.7.0.js';
-import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v1.7.0.js';
-import { seekEvents } from '../js/song_v1.7.0.js';
-import { renderWav } from '../js/render_v1.7.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.7.0.js';
+import { parseManifest } from '../js/download_v1.8.0.js';
+import { parseMidi } from '../js/midi_v1.8.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.8.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.8.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v1.8.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v1.8.0.js';
+import { detectChord } from '../js/chord_v1.8.0.js';
+import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v1.8.0.js';
+import { seekEvents } from '../js/song_v1.8.0.js';
+import { analyzeChord, chordTimeline, chordChart, romanNumeral } from '../js/chord_v1.8.0.js';
+import { lockedNotes, snapNote, spellingFor } from '../js/scale_v1.8.0.js';
+import { sanitizeInsert } from '../js/fx_v1.8.0.js';
+import { renderWav } from '../js/render_v1.8.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.8.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.7.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.8.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -299,7 +302,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.7.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.8.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -392,7 +395,7 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.7.0.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v1.8.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
@@ -517,4 +520,70 @@ test('seeking keeps settings and drops earlier notes', () => {
   const events = [{ frame: 0, preset: [0, 0, 5] }, { frame: 0, data: [0xb0, 7, 90] }, { frame: 10, data: [0x90, 60, 90] }, { frame: 50, data: [0x80, 60, 0] }, { frame: 200, data: [0x90, 62, 90] }];
   assert.deepEqual(seekEvents(events, 100), [{ frame: 0, preset: [0, 0, 5] }, { frame: 0, data: [0xb0, 7, 90] }, { frame: 100, data: [0x90, 62, 90] }]);
   assert.equal(seekEvents(events, 0), events);
+});
+
+test('chord analysis: inversions, extensions, spelling and degrees', () => {
+  const info = (notes) => { const c = analyzeChord(notes); return `${c.label}|${c.info}`; };
+  assert.equal(info([60, 64, 67]), 'C|root position');
+  assert.equal(info([64, 67, 72]), 'C/E|1st inversion');
+  assert.equal(info([67, 72, 76]), 'C/G|2nd inversion');
+  assert.equal(info([70, 72, 76]), 'C7/B♭|3rd inversion');
+  assert.equal(info([62, 67, 72]), 'Gsus4/D|2nd inversion');
+  assert.equal(info([62, 72, 76, 79]), 'Cadd9/D|9th in bass');
+  assert.equal(analyzeChord([61, 65, 68], 'sharps').label, 'C♯');
+  assert.equal(analyzeChord([61, 65, 68], 'flats').label, 'D♭');
+  assert.equal(romanNumeral(9, 'm7', 0), 'vi7');
+  assert.equal(romanNumeral(11, 'm7♭5', 0), 'viiø7');
+  assert.equal(romanNumeral(7, '7', 0), 'V7');
+});
+
+const take = (channel, notes, extra = []) => ({ name: 't', channel, bank: 0, program: 0, muted: false,
+  events: [...notes.flatMap(([on, off, n]) => [{ t: on, d: [0x90, n, 90] }, { t: off, d: [0x80, n, 0] }]), ...extra].sort((a, b) => a.t - b.t) });
+
+test('chord track: two per bar, arpeggios, passing notes, pedal and drums', () => {
+  const arp = [[0, 0.2, 60], [0.25, 0.45, 64], [0.5, 0.7, 67], [0.75, 0.95, 72]];
+  const block = [57, 60, 64].map((n) => [2, 3.9, n]);
+  const passing = [[2.4, 2.55, 62]];
+  const chords = chordTimeline([take(0, [...arp, ...block, ...passing]), take(9, [[0, 4, 37], [0, 4, 39]])], 120);
+  assert.deepEqual(chords.map((c) => [c.bar, c.half, c.label]), [[0, 0, 'C'], [1, 0, 'Am'], [1, 1, 'Am']]);
+  assert.equal(chordChart(chords, 2), '| C | Am |');
+  const pedal = [{ t: 0, d: [0xb0, 64, 127] }, { t: 1.5, d: [0xb0, 64, 0] }];
+  assert.equal(chordTimeline([take(0, [[0.01, 0.1, 55], [0.2, 0.3, 59], [0.4, 0.5, 62]], pedal)], 120)[0].label, 'G');
+  assert.deepEqual(chordTimeline([], 120), []);
+});
+
+test('scale lock: snaps, builds diatonic chords and spells by key', () => {
+  assert.equal(snapNote(61, 0, 'major'), 60);
+  assert.equal(snapNote(0, 1, 'major'), 0);
+  assert.deepEqual(lockedNotes(62, 'major', 0, 'major'), [62, 65, 69], 'the chord on D in C is minor');
+  assert.deepEqual(lockedNotes(71, 'dom7', 0, 'major'), [71, 74, 77, 81]);
+  assert.deepEqual(lockedNotes(61, 'off', 0, 'off'), [61]);
+  for (let n = 0; n < 128; n++) for (const x of lockedNotes(n, 'maj7', 7, 'blues')) assert.ok(x >= 0 && x <= 127);
+  assert.equal(spellingFor(5, 'major'), 'flats');
+  assert.equal(spellingFor(2, 'minor'), 'flats');
+  assert.equal(spellingFor(7, 'major'), 'sharps');
+});
+
+test('insert effects change only their own track', () => {
+  const insert = sanitizeInsert({ preset: 'Space echo', division: '1/8', values: { delay: 0.8, feedback: 0.6 } });
+  assert.equal(sanitizeInsert({ preset: 'Off', values: {} }), null);
+  assert.equal(sanitizeInsert('x'), null);
+  const lead = { ...take(0, [[0, 0.1, 72]]), program: 12 };
+  const drums = { ...take(9, [[0, 0.1, 36]]), bank: 128 };
+  const render = (tracks) => {
+    const s = chipSynth('nes');
+    const seq = new Sequencer(s);
+    seq.load(toEngineEvents(tracks, SR, 120));
+    const L = new Float32Array(SR), R = new Float32Array(SR);
+    seq.render(L, R);
+    return L;
+  };
+  const dry = render([drums]);
+  assert.deepEqual(render([drums, { ...lead, muted: false, fx: null, events: [] }]), dry);
+  const wetLead = render([{ ...lead, fx: insert }]), dryLead = render([lead]);
+  assert.notDeepEqual(wetLead, dryLead);
+  const both = render([drums, { ...lead, fx: insert }]);
+  // Mixing is linear below the soft clip, so the drums are whatever is left after the lead.
+  const drift = both.reduce((m, x, i) => Math.max(m, Math.abs(x - wetLead[i] - dry[i])), 0);
+  assert.ok(drift < 0.05, `drums were affected: ${drift}`);
 });

@@ -1,4 +1,4 @@
-/* style_v1.7.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
+/* style_v1.8.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
 @font-face { font-family: 'Chakra'; font-weight: 400; font-display: swap; src: url('../fonts/chakra-petch-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 600; font-display: swap; src: url('../fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 700; font-display: swap; src: url('../fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
@@ -241,3 +241,18 @@ body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed
 #loading { color: var(--upper); margin: 6px 14px 0; }
 @media (max-width: 640px) { .tabs button { padding: 8px 10px; } }
 @media (max-height: 520px) { .chord { height: 18px; line-height: 18px; font-size: .9rem; margin-bottom: 2px; } }
+
+/* Scale lock */
+.key-ctl label { white-space: nowrap; }
+.key-ctl { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: .85rem; }
+.key-ctl select { padding: 4px 6px; }
+.key.outside { filter: brightness(.55); }
+.chord small { margin-left: 8px; font-size: .75rem; color: var(--dim); }
+/* Chord track: four bars to a row */
+.chord-track { margin-bottom: 12px; }
+.chord-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.chord-head h2 { margin: 0; }
+.chord-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; list-style: none; margin: 0; padding: 0; max-height: 190px; overflow-y: auto; }
+.chord-bars button { width: 100%; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; padding: 12px 2px 4px; position: relative; background: #0d0f11; border: 1px solid var(--edge); border-radius: 5px; color: var(--ink); font: .95rem 'LCD', monospace; cursor: pointer; overflow: hidden; }
+.chord-bars button::before { content: attr(data-bar); position: absolute; top: 2px; left: 4px; font-size: .65rem; color: var(--dim); }
+.chord-bars button.now { border-color: var(--rec); box-shadow: 0 0 6px var(--rec); }

@@ -1,9 +1,9 @@
-// synth_v1.7.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.8.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { Effects } from './fx_v1.7.0.js';
-import { ChipVoice, createChipFont, validSource } from './chips_v1.7.0.js';
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.7.0.js';
+import { Effects } from './fx_v1.8.0.js';
+import { ChipVoice, createChipFont, validSource } from './chips_v1.8.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.8.0.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished
@@ -376,6 +376,7 @@ class Channel {
   constructor(index) {
     this.index = index;
     this.bank = index === DRUM_CH ? 128 : 0;
+    this.insert = null; // { fx, L, R }: this channel's own effects
     this.source = null; // key into Synth.fonts; null = the main font
     this.program = 0;
     this.cc = new Uint8Array(128);
@@ -412,7 +413,7 @@ export class Synth {
     this.chorusBus = new Float32Array(BLOCK);
     this.reverb = new Reverb(sampleRate);
     this.chorus = new Chorus(sampleRate);
-    this.fx = new Effects(sampleRate); // 1.7.0: master effects
+    this.fx = new Effects(sampleRate); // 1.8.0: master effects
   }
 
   setFont(font) {
@@ -428,7 +429,19 @@ export class Synth {
     return font ?? this.font;
   }
 
-  setPreset(channel, bank, program, source = null) {
+  /** Insert effects for one channel; null (or all neutral) removes them. */
+  setFx(channel, params) {
+    const ch = this.channels[channel & 15];
+    const insert = params ? (ch.insert ?? { fx: new Effects(this.sr), L: new Float32Array(BLOCK), R: new Float32Array(BLOCK) }) : null;
+    insert?.fx.set(params);
+    ch.insert = insert?.fx.active ? insert : null;
+  }
+
+  /** Longest silence that can separate two echoes, over the master and all inserts. */
+  get fxGap() { return this.channels.reduce((m, ch) => Math.max(m, ch.insert?.fx.gap ?? 0), this.fx.gap); }
+
+  setPreset(channel, bank, program, source = null, fx) {
+    if (fx !== undefined) this.setFx(channel, fx);
     const ch = this.channels[channel & 15];
     ch.source = source;
     ch.bank = bank;
@@ -525,6 +538,7 @@ export class Synth {
   panic() {
     for (const ch of this.channels) { this.control(ch, 120, 0); ch.resetControllers(); }
     this.fx.reset(); // silence the echoes too
+    for (const ch of this.channels) ch.insert?.fx.reset();
   }
 
   get activeVoices() { return this.voices.length; }
@@ -538,10 +552,13 @@ export class Synth {
       const at = offset + done;
       this.reverbBus.fill(0);
       this.chorusBus.fill(0);
+      for (const { insert } of this.channels) if (insert) { insert.L.fill(0); insert.R.fill(0); }
       let alive = 0;
       for (let i = 0; i < this.voices.length; i++) {
         const v = this.voices[i];
-        v.render(this, L, R, at, len);
+        const insert = this.channels[v.channel].insert;
+        if (insert) v.render(this, insert.L, insert.R, 0, len);
+        else v.render(this, L, R, at, len);
         if (!v.done) this.voices[alive++] = v; // compact in place, no allocation
       }
       this.voices.length = alive;
@@ -550,6 +567,15 @@ export class Synth {
       for (let i = at; i < at + len; i++) {
         L[i] *= this.gain;
         R[i] *= this.gain;
+      }
+      // Inserts run every block, so their echoes ring on after the notes end.
+      // Reverb and chorus sends are shared and stay outside the inserts.
+      for (const { insert } of this.channels) {
+        if (!insert) continue;
+        const a = insert.L, b = insert.R;
+        for (let i = 0; i < len; i++) { a[i] *= this.gain; b[i] *= this.gain; }
+        insert.fx.process(a, b, 0, len);
+        for (let i = 0; i < len; i++) { L[at + i] += a[i]; R[at + i] += b[i]; }
       }
       if (this.fx.active) this.fx.process(L, R, at, len);
       for (let i = at; i < at + len; i++) {

@@ -1,5 +1,5 @@
-// gm_v1.7.0.js - original chip patches for the 128 General MIDI programs and the GM
-// percussion keys. Data only; chips_v1.7.0.js decides what each chip can do with it.
+// gm_v1.8.0.js - original chip patches for the 128 General MIDI programs and the GM
+// percussion keys. Data only; chips_v1.8.0.js decides what each chip can do with it.
 //
 // Program row: [name, tone, attack, decay, sustain, release, ratio, index, extras]
 //   tone  : sin tri saw sq pul (25%) nar (12.5%) org bell - the basic colour

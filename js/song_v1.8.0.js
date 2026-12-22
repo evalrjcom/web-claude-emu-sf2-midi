@@ -1,7 +1,8 @@
-// song_v1.7.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.8.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
-import { validSource } from './chips_v1.7.0.js';
+import { sanitizeInsert, insertParams } from './fx_v1.8.0.js';
+import { validSource } from './chips_v1.8.0.js';
 
 export const PPQ = 480;
 export const MAX_EVENTS = 200000; // per track
@@ -17,7 +18,7 @@ export function allocChannel(tracks, bank, reserved = []) {
 }
 
 /** Merge tracks into the engine's event list (frames, sorted, setup first). */
-export function toEngineEvents(tracks, sampleRate) {
+export function toEngineEvents(tracks, sampleRate, bpm = 120) {
   const events = [];
   for (const t of tracks) {
     // Reset the channel, including the mixer values CC121 preserves. `setup` marks
@@ -25,7 +26,7 @@ export function toEngineEvents(tracks, sampleRate) {
     for (const [cc, value] of [[121, 0], [7, 100], [10, 64], [91, 40], [93, 0]]) {
       events.push({ frame: 0, setup: true, data: [0xb0 | t.channel, cc, value] });
     }
-    events.push({ frame: 0, setup: true, preset: [t.channel, t.bank, t.program, t.source ?? null] });
+    events.push({ frame: 0, setup: true, preset: [t.channel, t.bank, t.program, t.source ?? null, insertParams(t.fx, bpm)] });
   }
   for (const t of tracks) {
     for (const e of t.events) {
@@ -58,6 +59,7 @@ export function sanitizeTracks(raw) {
       channel: t.channel, bank: t.bank, program: t.program,
       muted: t.muted === true,
       source: validSource(t.source) ? t.source : null,
+      fx: sanitizeInsert(t.fx),
       events: t.events.slice(0, MAX_EVENTS)
         .filter((e) => e && Number.isFinite(e.t) && e.t >= 0 && e.t <= MAX_SECONDS && Array.isArray(e.d)
           && int(e.d[0], 0x80, 0xef) && int(e.d[1], 0, 127) && int(e.d[2] ?? 0, 0, 127))

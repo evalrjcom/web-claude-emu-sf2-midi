@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.7.0
+# Web EMU SF2 MIDI - User Guide v1.8.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -88,10 +88,22 @@ In Layer or Split, each part can use its own source, for example a SoundFont pia
 - **Panic** silences everything and resets controllers.
 
 ## Chord display
-The name of what you are playing shows above the keys: a note, an interval, or a chord such as `Am7/C` (the part after the slash is the lowest note). Notes held by the sustain pedal count, drum parts do not, and during playback it follows your tracks. A set with no common name is listed note by note.
+The name of what you are playing shows above the keys, with its position: `C/E · 1st inversion` (the part after the slash is the lowest note). Notes held by the sustain pedal count, drum parts do not, and during playback it follows your tracks. It knows triads, sixths, sevenths, altered sevenths, ninths, elevenths and thirteenths. A set with no common name is listed note by note. With scale lock on, the degree in the key is added (`· vi7`) and notes are spelled with flats or sharps to suit the key.
 
-## Master effects
-Open the **Effects** tab. Pick a preset (Warm, Punch, Wide, Space echo, Lo-fi, Overdrive) or move the sliders:
+## Chord track
+The **Tracks** tab lists the chords of your recorded tracks bar by bar, up to two per bar. It updates when you record, edit, import, mute or change the tempo. Tap a bar to move the playback head there, and use **Copy chart** to copy it as text. Drum and muted tracks are ignored, and brief passing notes are left out. It is worked out from the notes, so treat busy passages as a best guess; it assumes 4/4.
+
+## Scale lock
+On the **Sounds** tab, pick a key and a scale. Every key you press, on screen, computer keyboard or MIDI controller, plays the nearest note of that scale (the lower one on a tie), and keys outside it are dimmed. With chord mode on, seven-note scales build chords from the scale itself, so **Major** on D in C major plays D minor. Drum parts and already recorded notes are not changed.
+
+## Effects
+Open the **Effects** tab and choose what to **Apply to**:
+
+- **Master**: the whole mix.
+- **Upper** or **Lower part** (also via the **Effects** button on each sound card): for example delay on the lead but not the drums. Takes you record keep the part's effects.
+- **A track**: change the effects of something already recorded. Drum tracks share one set.
+
+Pick a preset (Warm, Punch, Wide, Space echo, Lo-fi, Overdrive) or move the sliders:
 
 - **Drive** and **Lo-fi crush** add grit.
 - **Bass, Mid, Treble** are a three-band equalizer.
@@ -99,7 +111,7 @@ Open the **Effects** tab. Pick a preset (Warm, Punch, Wide, Space echo, Lo-fi, O
 - **Stereo width** goes from mono (0%) to wide (200%).
 - **Delay** is a left/right echo timed to the tempo; **Delay repeats** sets how long it lasts.
 
-**Off** restores the unprocessed sound. Effects are saved on your device and included in WAV export. MIDI files cannot store them.
+**Off** restores the unprocessed sound. Part and track effects run before the master effects; the shared reverb and chorus are not affected by them. All effects are saved on your device and included in WAV export. MIDI files cannot store them.
 
 ## Chords and arpeggiator
 Each part has four menus. **Chord** turns one key into a chord (not for drum kits). **Arp** plays the

@@ -1,4 +1,4 @@
-"""browser_v1.7.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.7.0.py
+"""browser_v1.8.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.8.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -248,6 +248,40 @@ def run(p, profile):
     if os.environ.get('SHOTS'):
         page.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.3); page.screenshot(path=f"{os.environ['SHOTS']}/fx.png"); page.set_viewport_size({'width': 1200, 'height': 900})
     page.select_option('#fxPreset', 'Off'); page.click('#tab-play')
+
+    # chord details, scale lock, chord track, effects per part and track
+    page.click('#tab-play'); page.click('#midi')
+    page.evaluate('midi(0x90, 64, 90); midi(0x90, 67, 90); midi(0x90, 72, 90)')
+    until(lambda: text('#chordName') == 'C/E' and '1st inversion' in text('#chordInfo'), 'inversion is named')
+    page.evaluate('midi(0x80, 64, 0); midi(0x80, 67, 0); midi(0x80, 72, 0)')
+    page.select_option('#scaleName', 'major')
+    page.evaluate('midi(0x90, 61, 90); midi(0x90, 64, 90); midi(0x90, 67, 90)')
+    until(lambda: text('#chordName') == 'C' and 'I' in text('#chordInfo'), 'scale lock moves C sharp down and shows the degree')
+    page.evaluate('midi(0x80, 61, 0); midi(0x80, 64, 0); midi(0x80, 67, 0)')
+    check(page.locator('#piano .key.outside').count() > 0, 'keys outside the scale are dimmed')
+    page.select_option('#scaleName', 'off'); check(page.locator('#piano .key.outside').count() == 0, 'dimming clears')
+    page.click('#tab-tracks'); page.click('#clear'); page.click('#record'); time.sleep(0.2)
+    page.evaluate('midi(0x90, 57, 90); midi(0x90, 60, 90); midi(0x90, 64, 90)'); time.sleep(2.3)
+    page.evaluate('midi(0x80, 57, 0); midi(0x80, 60, 0); midi(0x80, 64, 0)'); page.click('#stop')
+    until(lambda: 'Am' in (text('#chordBars') or ''), 'chord track lists the recorded chord')
+    page.locator('#chordBars button').nth(1).click(); check(page.locator('#chordBars button.now').count() == 1, 'tapping a bar moves the head')
+    page.click('#stop')
+    page.click('#tab-play'); page.locator('.part.upper button', has_text='Effects').click()
+    check(page.input_value('#fxTarget') == 'part0', 'part button opens its effects')
+    page.select_option('#fxPreset', 'Space echo'); check(page.input_value('#fx-delay') == '0.4', 'part preset applied')
+    page.select_option('#fxTarget', 'master'); check(page.input_value('#fx-delay') == '0', 'master is untouched')
+    page.select_option('#fxTarget', 'track0'); page.select_option('#fxPreset', 'Lo-fi')
+    page.click('#tab-tracks'); check('FX Lo-fi' in text('#tracks'), 'track shows its effect')
+    page.click('#play'); until(lambda: voices() > 0, 'plays with a track effect'); page.click('#stop')
+    if os.environ.get('SHOTS'):
+        page.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.3); page.screenshot(path=f"{os.environ['SHOTS']}/chords.png")
+        page.click('#tab-play'); page.select_option('#scaleName', 'major'); page.evaluate('midi(0x90, 64, 90); midi(0x90, 67, 90); midi(0x90, 72, 90)'); time.sleep(0.4)
+        page.screenshot(path=f"{os.environ['SHOTS']}/scale.png"); page.evaluate('midi(0x80, 64, 0); midi(0x80, 67, 0); midi(0x80, 72, 0)')
+        page.select_option('#scaleName', 'off'); page.set_viewport_size({'width': 1200, 'height': 900})
+    page.reload(); ready()
+    page.click('#tab-fx'); page.select_option('#fxTarget', 'part0'); check(page.input_value('#fxPreset') == 'Space echo', 'part effect restored')
+    page.select_option('#fxTarget', 'track0'); check(page.input_value('#fxPreset') == 'Lo-fi', 'track effect restored')
+    page.select_option('#fxPreset', 'Off'); page.select_option('#fxTarget', 'part0'); page.select_option('#fxPreset', 'Off'); page.click('#tab-play')
 
     # a failed read of saved takes must not overwrite them or delete their fonts
     stored = lambda: page.evaluate("""() => new Promise((ok) => { indexedDB.open('web-emu-sf2-midi').onsuccess = (e) => {

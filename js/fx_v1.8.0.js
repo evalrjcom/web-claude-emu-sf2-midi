@@ -1,4 +1,4 @@
-// fx_v1.7.0.js - master effects, shared by live playback and WAV export. Pure DSP.
+// fx_v1.8.0.js - master effects, shared by live playback and WAV export. Pure DSP.
 // Order: drive -> lo-fi -> 3-band EQ -> compressor -> stereo width -> ping-pong delay.
 
 /** name -> [min, max, neutral] */
@@ -28,6 +28,27 @@ export function sanitizeFx(raw) {
   fx.time = Number.isFinite(raw?.time) ? Math.min(1.9, Math.max(0.02, raw.time)) : 0.375;
   return fx;
 }
+
+/**
+ * Validate an insert (per part or per track): { preset, division, values }.
+ * Returns null when it would change nothing, so neutral inserts cost nothing.
+ */
+export function sanitizeInsert(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const fx = sanitizeFx(raw.values);
+  if (!Object.entries(FX_LIMITS).some(([key, [, , neutral]]) => key !== 'feedback' && fx[key] !== neutral)) return null;
+  const { time, ...values } = fx;
+  return {
+    preset: Object.hasOwn(FX_PRESETS, raw.preset) ? raw.preset : '',
+    division: Object.hasOwn(DELAY_DIVISIONS, raw.division) ? raw.division : '1/8.',
+    values,
+  };
+}
+
+/** Engine settings for an insert; the delay time follows the tempo. */
+export const insertParams = (insert, bpm = 120) => (insert
+  ? sanitizeFx({ ...insert.values, time: (60 / bpm) * DELAY_DIVISIONS[insert.division] })
+  : null);
 
 /** RBJ cookbook coefficients for a low shelf, peak or high shelf. */
 function biquad(type, sr, hz, db) {

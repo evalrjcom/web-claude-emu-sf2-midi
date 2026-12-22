@@ -1,4 +1,4 @@
-// keyboard_v1.7.0.js - on-screen piano view: multi-touch, glide, split/layer zones.
+// keyboard_v1.8.0.js - on-screen piano view: multi-touch, glide, split/layer zones.
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export const noteName = (n) => `${NAMES[n % 12]}${Math.floor(n / 12) - 1}`;
@@ -80,6 +80,11 @@ export class Piano {
       key.dataset.zone = mode === 'layer' ? 'both' : mode === 'split' && note < split ? 'lower' : 'upper';
       key.classList.toggle('split-point', mode === 'split' && note === split);
     }
+  }
+
+  /** Dim the keys that scale lock would move. */
+  dim(outside) {
+    for (const [note, key] of this.keys) key.classList.toggle('outside', outside(note));
   }
 
   paint(note, on) { this.keys.get(note)?.classList.toggle('down', on); }

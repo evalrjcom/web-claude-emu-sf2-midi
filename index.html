@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.7.0 -->
+<!-- index.html - Web EMU SF2 MIDI v1.8.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,9 +10,9 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <title>Web EMU SF2 MIDI v1.7.0</title>
-  <link rel="stylesheet" href="css/style_v1.7.0.css">
-  <script type="module" src="js/app_v1.7.0.js"></script>
+  <title>Web EMU SF2 MIDI v1.8.0</title>
+  <link rel="stylesheet" href="css/style_v1.8.0.css">
+  <script type="module" src="js/app_v1.8.0.js"></script>
 </head>
 <body>
   <header class="rack">
@@ -66,12 +66,21 @@
           <button id="splitLearn" type="button" class="btn small led" aria-pressed="false">Set by key</button>
         </div>
         <button id="swap" type="button" class="btn small" hidden>Swap parts</button>
+        <div class="key-ctl">
+          <label for="keyRoot">Scale lock</label>
+          <select id="keyRoot" aria-label="Key"></select>
+          <select id="scaleName" aria-label="Scale"></select>
+        </div>
       </div>
       <div id="parts" class="parts"></div>
     </section>
 
     <section id="view-tracks" role="tabpanel" aria-labelledby="tab-tracks" hidden>
       <p id="empty" class="hint">No takes yet. Press Rec, play, then Stop. Record again to layer a new track over it.</p>
+      <div id="chordTrack" class="chord-track" hidden>
+        <div class="chord-head"><h2>Chords</h2><button id="copyChart" type="button" class="btn small">Copy chart</button></div>
+        <ol id="chordBars" class="chord-bars"></ol>
+      </div>
       <ol id="tracks"></ol>
       <div class="actions">
         <label class="btn" for="midiFile">Import MIDI</label>
@@ -85,7 +94,8 @@
 
     <section id="view-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
       <div class="card">
-        <h2>Master effects</h2>
+        <h2>Effects</h2>
+        <label class="field">Apply to <select id="fxTarget"></select></label>
         <label class="field">Preset <select id="fxPreset"><option value="">Custom</option></select></label>
         <label class="field">Drive <input id="fx-drive" type="range" min="0" max="1" step="0.01"><output></output></label>
         <label class="field">Lo-fi crush <input id="fx-crush" type="range" min="0" max="1" step="0.01"><output></output></label>
@@ -97,7 +107,7 @@
         <label class="field">Delay <input id="fx-delay" type="range" min="0" max="1" step="0.01"><output></output></label>
         <label class="field">Delay repeats <input id="fx-feedback" type="range" min="0" max="0.85" step="0.01"><output></output></label>
         <label class="field">Delay time <select id="fxDivision"></select></label>
-        <p class="hint">Effects apply to everything you hear and to WAV export. The delay follows the tempo. MIDI files do not store them.</p>
+        <p class="hint">Master effects the whole mix; a part or track has its own effects on top. Both are in WAV export. The delay follows the tempo. MIDI files do not store them.</p>
       </div>
     </section>
 
@@ -140,7 +150,7 @@
       <button id="sustain" type="button" class="btn small led" aria-pressed="false">Sustain</button>
       <button id="hide" type="button" class="btn small" aria-pressed="false">Hide keys</button>
     </div>
-    <output id="chordName" class="chord" aria-label="Chord"></output>
+    <div class="chord"><output id="chordName" aria-label="Chord"></output><small id="chordInfo"></small></div>
     <div id="piano" aria-label="On-screen piano"></div>
   </footer>
 
