@@ -1,15 +1,17 @@
-// test_v1.1.1.mjs - run: node --test tests/test_v1.1.1.mjs
+// test_v1.2.0.mjs - run: node --test tests/test_v1.2.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.1.1.js';
-import { Synth, Sequencer } from '../js/synth_v1.1.1.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.1.1.js';
-import { renderWav } from '../js/render_v1.1.1.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.1.1.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.2.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.2.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.2.0.js';
+import { createHash } from 'node:crypto';
+import { parseManifest } from '../js/download_v1.2.0.js';
+import { renderWav } from '../js/render_v1.2.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.2.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.1.1.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.2.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -223,6 +225,40 @@ test('presets outside the MIDI range are dropped', () => {
   assert.ok(parseSF2(copy.buffer).presets.every((p) => p.bank <= 128));
 });
 
+const manifest = parseManifest(JSON.parse(readFileSync(new URL('soundfonts/index.json', root), 'utf8')));
+
+test('manifest rejects unsafe paths', () => {
+  assert.equal(manifest.length, 2);
+  for (const bad of ['../x.sf2', '/etc/x.sf2', 'https://e.com/x.sf2', 'a/b/c.sf2']) assert.deepEqual(parseManifest([{ file: bad }]), []);
+  assert.deepEqual(parseManifest([{ file: 'x.sf2', parts: [{ file: '../p.sf2', size: 1 }] }]), []);
+});
+
+test('FluidR3 parts rebuild the original file, and every preset sounds', () => {
+  const fluid = manifest.find((e) => e.default);
+  const whole = Buffer.concat(fluid.parts.map((p) => {
+    const bytes = readFileSync(new URL(`soundfonts/${p.file}`, root));
+    assert.equal(bytes.length, p.size, p.file);
+    assert.ok(p.size < 50 * 1024 * 1024, 'under GitHub\'s warning size');
+    return bytes;
+  }));
+  assert.equal(createHash('sha256').update(whole).digest('hex'), '74594e8f4250680adf590507a306655a299935343583256f3b722c48a1bc1cb0');
+  const font = parseSF2(whole.buffer.slice(whole.byteOffset, whole.byteOffset + whole.length));
+  assert.ok(font.presets.length > 128);
+  for (let program = 0; program < 128; program++) assert.ok(findPreset(font, 0, program).program === program, `GM program ${program}`);
+  const silent = [];
+  for (const p of font.presets) {
+    const s = new Synth(SR);
+    s.setFont(font);
+    s.setPreset(0, p.bank, p.program);
+    for (const k of p.bank === 128 ? [36, 38, 42] : [48, 60, 72]) s.send([0x90, k, 100]);
+    const { L, peak } = run(s, 0.6);
+    assert.ok(L.every(Number.isFinite), p.name);
+    if (peak < 0.001) silent.push(p.name);
+  }
+  assert.ok(silent.length <= 3, `silent presets: ${silent.join(', ')}`);
+  console.log(`# FluidR3: ${font.presets.length} presets, silent: ${silent.join(', ') || 'none'}`);
+});
+
 test('hostile input is rejected without crashing', () => {
   assert.throws(() => parseSF2(new ArrayBuffer(4)), SF2Error);
   assert.throws(() => parseSF2(load().smpl.buffer.slice(0, 100)), SF2Error);
@@ -255,7 +291,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|html|css|md|json)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.1.1', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.2.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });

@@ -1,10 +1,15 @@
-# Web EMU SF2 MIDI - User Guide v1.1.1
+# Web EMU SF2 MIDI - User Guide v1.2.0
 
 ## Load a SoundFont
+The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
+(148 MB, the full General MIDI set) and switches to it when you stop playing. Progress shows next to
+the title. It is cached on your device, so later visits do not download it again (unless the browser
+clears storage). With data saver on, it waits until you pick it in Setup. Use Wi-Fi the first time.
+
 | Source | How |
 |---|---|
 | Your device | **Open .sf2 file**, or drag and drop |
-| This site | **Hosted fonts** menu (the built-in demo loads at start) |
+| This site | **Hosted fonts** menu (FluidR3 GM or the demo) |
 | Web address | **Load URL** (https; the server must allow cross-origin downloads) |
 | Shared link | add `?sf2=soundfonts/name.sf2` to the page address |
 

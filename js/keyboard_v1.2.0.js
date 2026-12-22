@@ -1,4 +1,4 @@
-// keyboard_v1.1.1.js - on-screen piano view: multi-touch, glide, split/layer zones.
+// keyboard_v1.2.0.js - on-screen piano view: multi-touch, glide, split/layer zones.
 const BLACK = new Set([1, 3, 6, 8, 10]);
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export const noteName = (n) => `${NAMES[n % 12]}${Math.floor(n / 12) - 1}`;

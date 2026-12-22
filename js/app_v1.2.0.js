@@ -1,14 +1,14 @@
-// app_v1.1.1.js - controller: audio engine, SoundFont loading, input routing
+// app_v1.2.0.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { parseSF2, findPreset } from './sf2_v1.1.1.js';
-import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.1.1.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.1.1.js';
-import { Piano, noteName } from './keyboard_v1.1.1.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.1.1.js';
+import { parseSF2, findPreset } from './sf2_v1.2.0.js';
+import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.2.0.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.2.0.js';
+import { Piano, noteName } from './keyboard_v1.2.0.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.2.0.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.2.0.js';
 
-const VERSION = '1.1.1';
-const MAX_FONT_BYTES = 1024 ** 3;
-const IDLE_TIMEOUT_MS = 30000;
+const VERSION = '1.2.0';
+const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
 const PREF_IDS = ['gain', 'reverb', 'velocity', 'curve', 'rate', 'bits', 'bpm'];
@@ -22,6 +22,7 @@ const state = {
   octave: 3, sustain: false, learning: false, editingPart: 0,
   loadId: 0, abort: null, rendering: false,
   transport: 0, pedalled: [], bendRange: null,
+  hosted: [], wanted: [{ bank: 0, program: 0 }, { bank: 0, program: 0 }],
 };
 const rpn = { msb: 127, lsb: 127 };
 // Latest performance controllers (wheel, mod, pressure...), replayed onto new channels.
@@ -42,7 +43,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.1.1.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v1.2.0.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -88,7 +89,8 @@ function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
 }
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
-const savePrefs = () => save(SETUP_KEY, { setup: state.setup, prefs: Object.fromEntries(PREF_IDS.map((id) => [id, $(id).value])) });
+// `wanted` keeps the chosen sounds even while a smaller font (the demo) lacks them.
+const savePrefs = () => save(SETUP_KEY, { setup: { ...state.setup, parts: state.setup.parts.map((p, i) => ({ ...p, ...state.wanted[i] })) }, prefs: Object.fromEntries(PREF_IDS.map((id) => [id, $(id).value])) });
 
 const send = (channel, data) => post({ type: 'midi', data: [(data[0] & 0xf0) | channel, data[1], data[2]] });
 
@@ -132,6 +134,7 @@ function choosePreset(i, preset) {
     status('Only one part can be a drum kit: drums share MIDI channel 10', { error: true });
     return false;
   }
+  state.wanted[i] = { bank: preset.bank, program: preset.program };
   releaseKeys();
   applyParts();
   renderParts();
@@ -145,7 +148,10 @@ function setMode(mode) {
   state.learning = false; // FIX: a pending "Set by key" swallowed the next note after leaving Split
   state.setup.mode = mode;
   const lower = state.setup.parts[1];
-  if (mode !== 'single' && drumClash(state.setup)) Object.assign(lower, { bank: 0, program: 0 });
+  if (mode !== 'single' && drumClash(state.setup)) {
+    Object.assign(lower, { bank: 0, program: 0 });
+    state.wanted[1] = { bank: 0, program: 0 };
+  }
   applyParts();
   renderParts();
   syncKeyboard();
@@ -267,8 +273,9 @@ async function useFont(blob, label, id) {
   state.hasFont = true;
   font.smpl = null;
   post({ type: 'font', buffer, id }, [buffer]);
-  // Snap saved choices to presets this font really has.
+  // Use the chosen sounds where this font has them, else its nearest preset.
   for (let i = 0; i < 2; i++) {
+    Object.assign(state.setup.parts[i], state.wanted[i]);
     const { bank, program } = presetOf(i);
     Object.assign(state.setup.parts[i], { bank, program });
   }
@@ -282,77 +289,93 @@ async function useFont(blob, label, id) {
 
 async function loadFile(file) {
   const id = ++state.loadId;
-  state.abort?.abort();
+  state.abort?.abort(new Error('Cancelled'));
   try { await useFont(file, file.name, id); } catch (err) { if (id === state.loadId) fail(err); }
 }
 
-/** Streamed download with an idle timeout, size cap and one polite retry. Resolves true on success. */
-async function loadUrl(input, label) {
+const busy = () => recording() || state.playing || held.size > 0 || $('browser').open;
+
+/**
+ * Load a hosted entry or a URL. With `whenIdle`, the swap waits until nothing is
+ * playing, so a background download never cuts you off. Resolves true on success.
+ */
+async function loadRemote(source, label, { whenIdle = false } = {}) {
   const id = ++state.loadId;
-  state.abort?.abort();
+  state.abort?.abort(new Error('Cancelled'));
   const abort = new AbortController();
   state.abort = abort;
-  let timer;
-  // FIX: abort with an explicit reason; a bare abort() reported "signal is aborted without reason".
-  const stop = (why) => abort.abort(new Error(why));
-  const arm = () => { clearTimeout(timer); timer = setTimeout(() => stop('Download timed out'), IDLE_TIMEOUT_MS); };
+  let shown = -1;
+  const progress = (text) => { $('fontBtn').textContent = text; };
+  const previous = $('fontBtn').textContent;
   try {
-    const url = new URL(input, location.href);
-    if (url.protocol !== 'https:' && url.origin !== location.origin) throw new Error('Only https:// URLs are allowed');
-    status(`Downloading ${label}…`);
-    const get = () => { arm(); return fetch(url, { signal: abort.signal, credentials: url.origin === location.origin ? 'same-origin' : 'omit' }); };
-    let res = await get();
-    if (res.status === 429) { // FIX: honour a short Retry-After once instead of failing
-      const wait = Math.min(10, Number(res.headers.get('retry-after')) || 2);
-      await new Promise((done) => setTimeout(done, wait * 1000));
-      if (id !== state.loadId) return false;
-      res = await get();
+    let blob;
+    status(`Loading ${label}…`, { quiet: whenIdle });
+    if (source.parts) {
+      blob = await fetchParts(source.parts, new URL('soundfonts/', location.href), {
+        signal: abort.signal,
+        onProgress: (f) => { const pc = Math.floor(f * 100); if (pc !== shown) progress(`${label.split(' (')[0]} ${shown = pc}%`); },
+      });
+    } else {
+      const url = new URL(source.url, location.href);
+      if (url.protocol !== 'https:' && url.origin !== location.origin) throw new Error('Only https:// URLs are allowed');
+      let size = 0;
+      blob = await fetchBlob(url, {
+        signal: abort.signal,
+        onBytes: (n) => { size += n; const mb = Math.floor(size / 1048576); if (mb !== shown) progress(`Loading ${shown = mb} MB`); },
+      });
     }
-    if (res.status === 429) throw new Error('The server is rate limiting requests; try again later');
-    if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
-    if (Number(res.headers.get('content-length')) > MAX_FONT_BYTES) throw new Error('SoundFont is larger than 1 GB');
-    const reader = res.body.getReader();
-    const chunks = [];
-    let size = 0;
-    let shown = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      arm();
-      size += value.length;
-      if (size > MAX_FONT_BYTES) throw new Error('SoundFont is larger than 1 GB');
-      chunks.push(value);
-      if (size - shown > 1 << 20) { shown = size; status(`Downloading ${label}: ${(size / 1048576).toFixed(0)} MB`); }
-    }
-    clearTimeout(timer);
-    await useFont(new Blob(chunks), label, id);
+    while (whenIdle && busy() && id === state.loadId) await new Promise((done) => setTimeout(done, 300));
+    if (id !== state.loadId) return false;
+    await useFont(blob, label, id);
     return id === state.loadId;
   } catch (err) {
-    const why = abort.signal.reason?.name === 'Error' ? abort.signal.reason.message : null;
-    abort.abort(); // FIX: cancel the unread response body on any failure
-    if (id === state.loadId) fail(why ?? (err instanceof TypeError ? 'Network error, or that server does not allow cross-origin downloads' : err));
+    if (id !== state.loadId) return false;
+    progress(previous);
+    fail(err instanceof TypeError ? 'Network error, or that server does not allow cross-origin downloads' : err);
     return false;
-  } finally {
-    clearTimeout(timer);
   }
 }
+
+const hostedSource = (entry) => (entry.parts ? { parts: entry.parts } : { url: `soundfonts/${entry.file.split('/').map(encodeURIComponent).join('/')}` });
+const loadHosted = (entry, options) => loadRemote(hostedSource(entry), entry.name, options);
 
 /** soundfonts/index.json lists the fonts published with the site. */
 async function loadManifest() {
   const select = $('hosted');
   select.replaceChildren(new Option('Choose…', ''));
   try {
-    const res = await fetch('soundfonts/index.json', { cache: 'no-cache', signal: AbortSignal.timeout(IDLE_TIMEOUT_MS) });
+    const res = await fetch('soundfonts/index.json', { cache: 'no-cache', signal: AbortSignal.timeout(MANIFEST_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const list = await res.json();
-    for (const item of Array.isArray(list) ? list : []) {
-      if (typeof item?.file !== 'string' || !/^[\w .()-]+\.sf2$/i.test(item.file)) continue;
-      select.add(new Option(String(item.name || item.file).slice(0, 80), `soundfonts/${encodeURIComponent(item.file)}`));
-    }
+    state.hosted = parseManifest(await res.json());
+    state.hosted.forEach((entry, i) => select.add(new Option(entry.name, String(i))));
   } catch {
     select.add(new Option('(no font list found)', ''));
   }
-  return select.options.length > 1 ? select.options[1].value : '';
+}
+
+/**
+ * Start-up order: a small local font first so you can play at once, then the
+ * default (large) one in the background.
+ */
+async function loadInitial() {
+  const main = state.hosted.find((e) => e.default) ?? state.hosted[0];
+  const starter = state.hosted.find((e) => e !== main && !e.parts);
+  const linked = new URLSearchParams(location.search).get('sf2');
+  if (linked) {
+    const entry = state.hosted.find((e) => `soundfonts/${e.file}` === linked);
+    const mine = state.loadId + 1;
+    if (await (entry ? loadHosted(entry) : loadRemote({ url: linked }, 'SoundFont'))) return;
+    if (state.loadId !== mine) return; // the user picked something else meanwhile
+  }
+  if (starter) {
+    const mine = state.loadId + 1;
+    await loadHosted(starter);
+    if (state.loadId !== mine) return;
+  }
+  if (main && navigator.connection?.saveData) status('Data saver is on: pick FluidR3 in Setup when you want the full sound set');
+  else if (main) await loadHosted(main, { whenIdle: Boolean(starter) });
+  if (linked) fail('Could not load the linked SoundFont');
+  if (!state.hasFont) { $('fontBtn').textContent = 'No SoundFont'; showTab($('tab-setup')); }
 }
 
 // ---- Playing ----------------------------------------------------------------
@@ -779,7 +802,7 @@ function saveWav(tracks, stem) {
   if (!tracks.length) return fail('Every track is muted');
   if (state.rendering) return status('A WAV render is already running');
   state.rendering = true;
-  const worker = new Worker(new URL('./render-worker_v1.1.1.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./render-worker_v1.2.0.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
   const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; status(message, { error }); };
@@ -835,8 +858,8 @@ function wire() {
   addEventListener('dragover', (e) => { if (isFile(e)) { e.preventDefault(); document.body.classList.add('dragging'); } });
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
   addEventListener('drop', (e) => { document.body.classList.remove('dragging'); if (isFile(e)) { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loadFile(f); } });
-  $('hosted').addEventListener('change', (e) => { const o = e.target.selectedOptions[0]; if (o.value) loadUrl(o.value, o.text); e.target.value = ''; }); // FIX: same font can be picked again
-  $('urlForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('url').value.trim(); if (v) loadUrl(v, 'SoundFont'); });
+  $('hosted').addEventListener('change', (e) => { const entry = state.hosted[e.target.value]; if (e.target.value && entry) { startAudio(); loadHosted(entry); } e.target.value = ''; });
+  $('urlForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('url').value.trim(); if (v) loadRemote({ url: v }, 'SoundFont'); });
   for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener('click', () => showTab(tab));
   $('fontBtn').addEventListener('click', () => showTab($('tab-setup')));
 
@@ -848,6 +871,7 @@ function wire() {
     if (recording()) return;
     releaseKeys();
     state.setup.parts.reverse();
+    state.wanted.reverse();
     applyParts(); renderParts(); savePrefs();
   });
 
@@ -898,17 +922,9 @@ async function main() {
   wire();
   renderParts();
   renderTracks();
-  const first = await loadManifest();
-  if (state.loadId) return; // the user already picked a font
-  const wanted = new URLSearchParams(location.search).get('sf2') || first;
-  const firstName = first ? $('hosted').options[1].text : '';
-  if (wanted) {
-    const ok = await loadUrl(wanted, wanted === first ? firstName : 'SoundFont');
-    // FIX: a broken ?sf2= link left the app silent; fall back to the hosted default.
-    if (!ok && first && wanted !== first && state.loadId === 1 && await loadUrl(first, firstName)) {
-      fail('Could not load the linked SoundFont; using the built-in one');
-    }
-  } else { $('fontBtn').textContent = 'No SoundFont'; showTab($('tab-setup')); }
+  state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
+  await loadManifest();
+  if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 
 main();

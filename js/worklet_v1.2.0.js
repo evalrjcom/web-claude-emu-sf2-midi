@@ -1,7 +1,7 @@
-// worklet_v1.1.1.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.2.0.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { parseSF2 } from './sf2_v1.1.1.js';
-import { Synth, Sequencer } from './synth_v1.1.1.js';
+import { parseSF2 } from './sf2_v1.2.0.js';
+import { Synth, Sequencer } from './synth_v1.2.0.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {

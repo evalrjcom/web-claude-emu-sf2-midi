@@ -1,6 +1,6 @@
-// render-worker_v1.1.1.js - keeps WAV export off the UI and audio threads.
-import { parseSF2 } from './sf2_v1.1.1.js';
-import { renderWav } from './render_v1.1.1.js';
+// render-worker_v1.2.0.js - keeps WAV export off the UI and audio threads.
+import { parseSF2 } from './sf2_v1.2.0.js';
+import { renderWav } from './render_v1.2.0.js';
 
 self.onmessage = async ({ data }) => {
   try {

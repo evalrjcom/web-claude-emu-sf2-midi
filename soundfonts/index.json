@@ -1,3 +1,25 @@
 [
-  { "name": "EMU Demo (built in)", "file": "emu_demo_v1.1.1.sf2" }
+  {
+    "name": "FluidR3 GM (148 MB)",
+    "file": "FluidR3_GM.sf2",
+    "default": true,
+    "parts": [
+      {
+        "file": "FluidR3_GM/FluidR3_GM.sf2.part1",
+        "size": 49466102
+      },
+      {
+        "file": "FluidR3_GM/FluidR3_GM.sf2.part2",
+        "size": 49466102
+      },
+      {
+        "file": "FluidR3_GM/FluidR3_GM.sf2.part3",
+        "size": 49466102
+      }
+    ]
+  },
+  {
+    "name": "EMU Demo (built in)",
+    "file": "emu_demo_v1.2.0.sf2"
+  }
 ]

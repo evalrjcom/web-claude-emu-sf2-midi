@@ -1,4 +1,4 @@
-// sf2_v1.1.1.js - SoundFont 2.04 parser (no dependencies).
+// sf2_v1.2.0.js - SoundFont 2.04 parser (no dependencies).
 // Input is untrusted: every chunk size and table index is bounds-checked, and
 // sample data is kept as a view over the input buffer (no float copy).
 

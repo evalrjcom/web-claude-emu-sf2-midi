@@ -1,6 +1,6 @@
-// parts_v1.1.1.js - keyboard setup (single / layer / split). Pure functions.
+// parts_v1.2.0.js - keyboard setup (single / layer / split). Pure functions.
 // Part 0 is "Upper" (the only part in single mode), part 1 is "Lower".
-import { allocChannel } from './song_v1.1.1.js';
+import { allocChannel } from './song_v1.2.0.js';
 
 export const MODES = Object.freeze(['single', 'layer', 'split']);
 

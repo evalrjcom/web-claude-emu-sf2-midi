@@ -1,20 +1,22 @@
-# Web EMU SF2 MIDI - Developer Guide v1.1.1
+# Web EMU SF2 MIDI - Developer Guide v1.2.0
 
 ## Layout
 | File | Role |
 |---|---|
-| `js/sf2_v1.1.1.js` | SF2 parser and zone/region resolution |
-| `js/synth_v1.1.1.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
-| `js/worklet_v1.1.1.js` | Real-time AudioWorklet wrapper |
-| `js/render_v1.1.1.js`, `render-worker_v1.1.1.js` | Offline WAV bounce in a Worker |
-| `js/song_v1.1.1.js` | Track model, MIDI writer, WAV encoder |
-| `js/app_v1.1.1.js` | Controller: audio, loading, input routing, recording, export |
-| `js/parts_v1.1.1.js` | Single/layer/split routing and channel assignment (pure) |
-| `js/keyboard_v1.1.1.js` | On-screen piano |
-| `js/views_v1.1.1.js` | Preset browser, track piano roll, toasts |
+| `js/sf2_v1.2.0.js` | SF2 parser and zone/region resolution |
+| `js/synth_v1.2.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
+| `js/worklet_v1.2.0.js` | Real-time AudioWorklet wrapper |
+| `js/render_v1.2.0.js`, `render-worker_v1.2.0.js` | Offline WAV bounce in a Worker |
+| `js/song_v1.2.0.js` | Track model, MIDI writer, WAV encoder |
+| `js/app_v1.2.0.js` | Controller: audio, loading, input routing, recording, export |
+| `js/download_v1.2.0.js` | Font downloads, split-part joining, cache, manifest validation |
+| `soundfonts/FluidR3_GM/` | Default font in parts (from Ubuntu `fluid-soundfont-gm` 3.1) plus its licence |
+| `js/parts_v1.2.0.js` | Single/layer/split routing and channel assignment (pure) |
+| `js/keyboard_v1.2.0.js` | On-screen piano |
+| `js/views_v1.2.0.js` | Preset browser, track piano roll, toasts |
 | `fonts/` | Self-hosted Chakra Petch and Share Tech Mono (SIL OFL 1.1, licences alongside) |
-| `tools/make_demo_sf2_v1.1.1.mjs` | Regenerates the demo SoundFont |
-| `tests/test_v1.1.1.mjs` | Node tests |
+| `tools/make_demo_sf2_v1.2.0.mjs` | Regenerates the demo SoundFont |
+| `tests/test_v1.2.0.mjs` | Node tests |
 
 Live playback and export share `Synth`, so they sound the same (apart from sample rate).
 
@@ -30,6 +32,11 @@ Live playback and export share `Synth`, so they sound the same (apart from sampl
 Part 0 is Upper, part 1 Lower. Each active part owns a MIDI channel not used by a track (drums: 10),
 so takes, playback and MIDI export need no special cases. A held key remembers which channels and
 notes it started, so split or mode changes cannot leave notes hanging.
+
+## Hosted fonts
+`soundfonts/index.json` entries are `{ name, file, default?, parts? }`; `parts` is a list of
+`{ file, size }`. Make parts with `split -n 3 --numeric-suffixes=1 -a 1 font.sf2 font.sf2.part`.
+`default` marks the font loaded in the background at start.
 
 ## Security
 Fonts and stored tracks are untrusted input: chunk sizes and table indices are bounds-checked,
