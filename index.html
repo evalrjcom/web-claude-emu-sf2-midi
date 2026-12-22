@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- index.html - Web EMU SF2 MIDI v1.0.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:,">
+  <title>Web EMU SF2 MIDI v1.0.0</title>
+  <link rel="stylesheet" href="css/style_v1.0.0.css">
+  <script type="module" src="js/app_v1.0.0.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Web EMU SF2 MIDI <small>v1.0.0</small></h1>
+    <button id="panic" type="button">Panic</button>
+  </header>
+  <p id="status" role="status">Loading…</p>
+
+  <section aria-labelledby="h-font">
+    <h2 id="h-font">SoundFont</h2>
+    <div class="row">
+      <label class="btn" for="file">Open .sf2 file</label>
+      <input id="file" type="file" accept=".sf2" class="hidden">
+      <select id="hosted" aria-label="SoundFonts hosted with this site"></select>
+    </div>
+    <form id="urlForm" class="row">
+      <input id="url" type="url" placeholder="https://…/font.sf2" aria-label="SoundFont URL">
+      <button type="submit">Load URL</button>
+    </form>
+    <label class="field">Preset <select id="preset" disabled></select></label>
+  </section>
+
+  <section aria-labelledby="h-play">
+    <h2 id="h-play">Play</h2>
+    <div class="row">
+      <button id="enable" type="button">Enable audio</button>
+      <button id="midi" type="button">Connect MIDI</button>
+      <span id="midiInfo">No MIDI device</span>
+      <span id="voices">0 voices</span>
+    </div>
+    <div class="row">
+      <label>Volume <input id="gain" type="range" min="0" max="1.5" step="0.01" value="0.5"></label>
+      <label>Reverb <input id="reverb" type="range" min="0" max="2" step="0.05" value="1"></label>
+      <label>Velocity <input id="velocity" type="range" min="1" max="127" value="100"></label>
+    </div>
+    <div class="row">
+      <button id="octDown" type="button">Octave −</button>
+      <span id="octave">C3–B4</span>
+      <button id="octUp" type="button">Octave +</button>
+      <button id="sustain" type="button" aria-pressed="false">Sustain</button>
+    </div>
+    <div id="piano" aria-label="On-screen piano"></div>
+  </section>
+
+  <section aria-labelledby="h-rec">
+    <h2 id="h-rec">Tracks</h2>
+    <div class="row">
+      <button id="record" type="button">● Record</button>
+      <button id="play" type="button">▶ Play</button>
+      <button id="stop" type="button">■ Stop</button>
+      <span id="time">0:00.0</span>
+    </div>
+    <div class="row">
+      <label>BPM <input id="bpm" type="number" min="20" max="300" value="120"></label>
+      <label><input id="metronome" type="checkbox"> Metronome</label>
+    </div>
+    <ol id="tracks"></ol>
+    <p id="empty">Press Record and play. Each take becomes its own track; earlier tracks play while you overdub.</p>
+    <div class="row">
+      <button id="saveMidi" type="button">Save MIDI</button>
+      <button id="saveWav" type="button">Save WAV mix</button>
+      <button id="clear" type="button">Delete all</button>
+    </div>
+    <div class="row">
+      <label>Rate <select id="rate"><option value="44100">44.1 kHz</option><option value="48000">48 kHz</option></select></label>
+      <label>Depth <select id="bits"><option value="16">16-bit</option><option value="24">24-bit</option><option value="32">32-bit float</option></select></label>
+      <progress id="progress" max="1" value="0" hidden></progress>
+    </div>
+  </section>
+
+  <footer>Keys: Z–M and Q–U play, ← → octave, Space sustain. Your files stay in your browser.</footer>
+</body>
+</html>

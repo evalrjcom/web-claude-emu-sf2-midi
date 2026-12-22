@@ -1,0 +1,177 @@
+// test_v1.0.0.mjs - run: node --test tests/test_v1.0.0.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.0.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.0.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.0.0.js';
+import { renderWav } from '../js/render_v1.0.0.js';
+
+const root = new URL('../', import.meta.url);
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.0.0.sf2', root));
+const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
+const SR = 44100;
+
+function synth() {
+  const s = new Synth(SR);
+  s.setFont(load());
+  s.reverbLevel = 0; s.chorusLevel = 0;
+  return s;
+}
+function run(s, seconds) {
+  const L = new Float32Array(Math.round(SR * seconds)), R = new Float32Array(L.length);
+  s.render(L, R);
+  return { L, R, peak: L.reduce((m, x, i) => Math.max(m, Math.abs(x), Math.abs(R[i])), 0) };
+}
+
+test('parses the demo font', () => {
+  const font = load();
+  assert.equal(font.name, 'EMU Demo');
+  assert.equal(font.presets.length, 6);
+  assert.equal(findPreset(font, 128, 5).bank, 128);
+  assert.equal(findPreset(font, 7, 48).name, 'Saw Strings');
+  assert.equal(regionsFor(font, findPreset(font, 0, 48), 60, 100).length, 2);
+});
+
+test('A4 is in tune, stereo output is finite and bounded', () => {
+  const s = synth();
+  s.setPreset(0, 0, 80);
+  s.send([0x90, 69, 100]);
+  const { L, peak } = run(s, 1.1);
+  assert.ok(peak > 0.02 && peak <= 1);
+  assert.ok(L.every(Number.isFinite));
+  let crossings = 0;
+  for (let i = SR * 0.1; i < SR * 1.1; i++) if (L[i - 1] <= 0 && L[i] > 0) crossings++;
+  assert.ok(Math.abs(crossings - 440) <= 2, `got ${crossings} Hz`);
+});
+
+test('note off frees voices; sustain pedal holds them', () => {
+  const s = synth();
+  s.setPreset(0, 0, 16);
+  s.send([0xb0, 64, 127]);
+  s.send([0x90, 60, 100]);
+  s.send([0x80, 60, 0]);
+  run(s, 0.5);
+  assert.equal(s.activeVoices, 1);
+  s.send([0xb0, 64, 0]);
+  run(s, 0.5);
+  assert.equal(s.activeVoices, 0);
+});
+
+test('velocity, volume and pitch bend respond', () => {
+  const level = (setup, vel) => { const s = synth(); s.setPreset(0, 0, 16); setup(s); s.send([0x90, 60, vel]); return run(s, 0.2).peak; };
+  const full = level(() => {}, 127);
+  assert.ok(level(() => {}, 40) < full * 0.4);
+  assert.equal(level((s) => s.send([0xb0, 7, 0]), 127) < full * 0.001, true);
+  const s = synth();
+  s.setPreset(0, 0, 80);
+  s.send([0xe0, 127, 127]); // +2 semitones
+  s.send([0x90, 69, 100]);
+  const { L } = run(s, 1.1);
+  let c = 0;
+  for (let i = SR * 0.1; i < SR * 1.1; i++) if (L[i - 1] <= 0 && L[i] > 0) c++;
+  assert.ok(Math.abs(c - 494) <= 3, `got ${c} Hz`);
+});
+
+test('exclusive class chokes the open hi-hat; polyphony is capped', () => {
+  const s = synth();
+  s.send([0x99, 46, 100]);
+  run(s, 0.05);
+  s.send([0x99, 42, 100]);
+  run(s, 0.05);
+  assert.equal(s.activeVoices, 1);
+  s.maxVoices = 8;
+  for (let n = 30; n < 90; n++) s.send([0x90, n, 80]);
+  assert.ok(s.activeVoices <= 8);
+});
+
+test('sequencer is sample accurate', () => {
+  const s = synth();
+  const seq = new Sequencer(s);
+  seq.load([{ frame: 1000, data: [0x99, 38, 120] }]);
+  const L = new Float32Array(2048), R = new Float32Array(2048);
+  seq.render(L, R);
+  assert.equal(L.findIndex((x) => x !== 0) >= 1000, true);
+  assert.ok(L.findIndex((x) => x !== 0) < 1070);
+});
+
+const takes = [
+  { name: 'Keys', channel: 0, bank: 0, program: 4, muted: false, events: [{ t: 0, d: [0x90, 60, 100] }, { t: 0.5, d: [0x80, 60, 0] }] },
+  { name: 'Drums', channel: 9, bank: 128, program: 0, muted: false, events: [{ t: 0.25, d: [0x90, 36, 110] }, { t: 0.3, d: [0x80, 36, 0] }] },
+];
+
+test('MIDI export is a valid format-1 file', () => {
+  const m = buildMidi(takes, 120);
+  const text = String.fromCharCode(...m);
+  assert.equal(text.slice(0, 4), 'MThd');
+  assert.equal(m[9], 1);
+  assert.equal(m[11], 3);
+  let o = 14, tracks = 0;
+  while (o < m.length) {
+    assert.equal(text.slice(o, o + 4), 'MTrk');
+    const len = new DataView(m.buffer).getUint32(o + 4);
+    assert.deepEqual([...m.slice(o + 8 + len - 3, o + 8 + len)], [0xff, 0x2f, 0]);
+    o += 8 + len; tracks++;
+  }
+  assert.equal(tracks, 3);
+});
+
+test('WAV render: header sizes match and audio is present in every depth', () => {
+  for (const bits of [16, 24, 32]) {
+    const parts = renderWav(load(), takes, { sampleRate: SR, bits });
+    const size = parts.reduce((n, p) => n + p.length, 0);
+    const h = new DataView(parts[0].buffer);
+    assert.equal(h.getUint32(40, true), size - 44);
+    assert.equal(h.getUint16(34, true), bits);
+    assert.ok(parts[1].some((b) => b !== 0));
+    assert.ok(size < 44 + SR * 2 * (bits / 8) * 20, 'tail terminates');
+  }
+  assert.throws(() => wavHeader(2 ** 31, SR, 16), RangeError);
+});
+
+test('track helpers validate and allocate', () => {
+  assert.equal(allocChannel(takes, 0), 1);
+  assert.equal(allocChannel(takes, 128), 9);
+  assert.equal(allocChannel(Array.from({ length: 16 }, (_, channel) => ({ channel })), 0), -1);
+  assert.deepEqual(sanitizeTracks('junk'), []);
+  const [t] = sanitizeTracks([{ channel: 1, bank: 0, program: 0, events: [{ t: -1, d: [0x90, 1, 1] }, { t: 1, d: [0xf0, 1, 1] }, { t: 2, d: [0x90, 1, 1] }] }]);
+  assert.equal(t.events.length, 1);
+  assert.equal(toEngineEvents(takes, SR)[0].frame, 0);
+});
+
+test('hostile input is rejected without crashing', () => {
+  assert.throws(() => parseSF2(new ArrayBuffer(4)), SF2Error);
+  assert.throws(() => parseSF2(load().smpl.buffer.slice(0, 100)), SF2Error);
+  let seed = 1;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 3000; i++) {
+    const copy = Uint8Array.from(file);
+    // Concentrate damage on the tables at the end of the file.
+    for (let k = 0; k < 1 + rnd(6); k++) copy[rnd(2) ? copy.length - 1 - rnd(1500) : rnd(copy.length)] = rnd(256);
+    const buffer = rnd(10) ? copy.buffer : copy.buffer.slice(0, rnd(copy.length));
+    try {
+      const font = parseSF2(buffer);
+      const s = new Synth(SR);
+      s.setFont(font);
+      for (const p of font.presets.slice(0, 8)) {
+        s.setPreset(0, p.bank, p.program);
+        s.send([0x90, 36 + rnd(40), 100]);
+      }
+      const { L } = run(s, 0.01);
+      assert.ok(L.every(Number.isFinite));
+    } catch (err) {
+      if (!(err instanceof SF2Error)) throw err;
+    }
+  }
+});
+
+test('every versioned reference matches', () => {
+  const dirs = ['.', 'js', 'css', 'docs', 'soundfonts', 'tools', 'tests'];
+  for (const dir of dirs) {
+    for (const name of readdirSync(new URL(`${dir}/`, root))) {
+      if (!/\.(js|mjs|html|css|md|json)$/.test(name)) continue;
+      const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.0.0', `${dir}/${name}: ${m[0]}`);
+    }
+  }
+});
