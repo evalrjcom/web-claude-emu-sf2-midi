@@ -1,4 +1,4 @@
-// sf2_v1.2.0.js - SoundFont 2.04 parser (no dependencies).
+// sf2_v1.3.0.js - SoundFont 2.04 parser (no dependencies).
 // Input is untrusted: every chunk size and table index is bounds-checked, and
 // sample data is kept as a view over the input buffer (no float copy).
 
@@ -17,6 +17,7 @@ export const GEN = Object.freeze({
   sampleModes: 54, scaleTuning: 56, exclusiveClass: 57, rootKey: 58,
 });
 export const GEN_COUNT = 61;
+const MAX_KEY_REGIONS = 1024; // bounds the cache for crafted fonts
 
 const DEFAULTS = new Int32Array(GEN_COUNT);
 DEFAULTS[GEN.filterFc] = 13500;
@@ -185,36 +186,52 @@ export function findPreset(font, bank, program) {
 }
 
 /**
- * Resolve the sample regions that sound for (key, velocity).
+ * Regions for one key, built on first use and cached on the preset.
  * Instrument generators are absolute; preset generators are offsets added on top.
  */
-export function regionsFor(font, preset, key, vel) {
+function keyRegions(font, preset, key) {
+  const cache = (preset.cache ??= { keys: new Array(128), pairs: new Map() });
+  if (cache.keys[key]) return cache.keys[key];
   const out = [];
-  const inRange = (z) => key >= z.keyLo && key <= z.keyHi && vel >= z.velLo && vel <= z.velHi;
   const pg = preset.global;
-  for (const pz of preset.zones) {
-    if (!inRange(pz)) continue;
+  for (let p = 0; p < preset.zones.length && out.length < MAX_KEY_REGIONS; p++) {
+    const pz = preset.zones[p];
+    if (key < pz.keyLo || key > pz.keyHi) continue;
     const inst = font.instruments[pz.target];
     if (!inst) continue;
     const ig = inst.global;
-    for (const iz of inst.zones) {
-      if (!inRange(iz)) continue;
+    for (let i = 0; i < inst.zones.length && out.length < MAX_KEY_REGIONS; i++) {
+      const iz = inst.zones[i];
+      if (key < iz.keyLo || key > iz.keyHi) continue;
       const sample = font.samples[iz.target];
       if (!sample || !sample.valid) continue;
-      const gens = Int32Array.from(DEFAULTS);
-      if (ig) for (const [op, v] of ig.gens) gens[op] = v;
-      for (const [op, v] of iz.gens) gens[op] = v;
-      const add = new Map(pg ? pg.gens : []);
-      for (const [op, v] of pz.gens) add.set(op, v);
-      for (const [op, v] of add) if (!INST_ONLY.has(op)) gens[op] += v;
-      out.push({
-        sample, gens,
-        instMods: mergeMods(ig ? ig.mods : [], iz.mods),
-        presetMods: mergeMods(pg ? pg.mods : [], pz.mods),
-      });
+      const velLo = Math.max(pz.velLo, iz.velLo), velHi = Math.min(pz.velHi, iz.velHi);
+      if (velLo > velHi) continue;
+      const id = p * 65536 + i; // keys share one resolved region per zone pair
+      let region = cache.pairs.get(id);
+      if (!region) {
+        const gens = Int32Array.from(DEFAULTS);
+        if (ig) for (const [op, v] of ig.gens) gens[op] = v;
+        for (const [op, v] of iz.gens) gens[op] = v;
+        const add = new Map(pg ? pg.gens : []);
+        for (const [op, v] of pz.gens) add.set(op, v);
+        for (const [op, v] of add) if (!INST_ONLY.has(op)) gens[op] += v;
+        region = {
+          sample, gens, velLo, velHi,
+          instMods: mergeMods(ig ? ig.mods : [], iz.mods),
+          presetMods: mergeMods(pg ? pg.mods : [], pz.mods),
+        };
+        cache.pairs.set(id, region);
+      }
+      out.push(region);
     }
   }
-  return out;
+  return (cache.keys[key] = out);
+}
+
+/** Sample regions that sound for (key, velocity). The result is shared: read only. */
+export function regionsFor(font, preset, key, vel) {
+  return keyRegions(font, preset, key & 127).filter((r) => vel >= r.velLo && vel <= r.velHi);
 }
 
 export const sameMod = (a, b) => a.src === b.src && a.dest === b.dest && a.amtSrc === b.amtSrc && a.trans === b.trans;

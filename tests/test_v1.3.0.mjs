@@ -1,17 +1,20 @@
-// test_v1.2.0.mjs - run: node --test tests/test_v1.2.0.mjs
+// test_v1.3.0.mjs - run: node --test tests/test_v1.3.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.2.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.2.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.2.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.3.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.3.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.3.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.2.0.js';
-import { renderWav } from '../js/render_v1.2.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.2.0.js';
+import { parseManifest } from '../js/download_v1.3.0.js';
+import { parseMidi } from '../js/midi_v1.3.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.3.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.3.0.js';
+import { renderWav } from '../js/render_v1.3.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.3.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.2.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.3.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -286,12 +289,106 @@ test('hostile input is rejected without crashing', () => {
 });
 
 test('every versioned reference matches', () => {
-  const dirs = ['.', 'js', 'css', 'docs', 'soundfonts', 'tools', 'tests'];
+  const dirs = ['.', 'js', 'css', 'docs', 'soundfonts', 'tools', 'tests', '.github/workflows'];
   for (const dir of dirs) {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
-      if (!/\.(js|mjs|html|css|md|json)$/.test(name)) continue;
+      if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.2.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.3.0', `${dir}/${name}: ${m[0]}`);
     }
   }
+});
+
+const on = (t, n, v = 100) => ({ t, d: [0x90, n, v] });
+const off = (t, n) => ({ t, d: [0x80, n, 0] });
+
+test('MIDI export and import round trip', () => {
+  const tracks = [
+    { name: 'Lead', channel: 0, bank: 0, program: 80, events: [on(0, 60), off(0.5, 60), on(0.5, 64), off(1, 64)] },
+    { name: 'Kit', channel: 9, bank: 128, program: 0, events: [on(0.25, 36), off(0.3, 36)] },
+  ];
+  const song = parseMidi(buildMidi(tracks, 100).buffer);
+  assert.equal(song.bpm, 100);
+  assert.deepEqual(song.tracks.map((x) => [x.name, x.channel, x.bank, x.program]), [['Lead', 0, 0, 80], ['Kit', 9, 128, 0]]);
+  const notes = toNotes(song.tracks[0].events).notes;
+  assert.deepEqual(notes.map((n) => n.note), [60, 64]);
+  assert.ok(Math.abs(notes[1].on - 0.5) < 0.01 && Math.abs(notes[1].off - 1) < 0.01);
+});
+
+test('MIDI import: running status, tempo changes, format 0', () => {
+  const track = [0, 0x90, 60, 100, 96, 60, 0, 0, 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 0x90, 62, 100, 96, 62, 0, 0, 0xff, 0x2f, 0];
+  const bytes = Uint8Array.from([...Buffer.from('MThd'), 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, ...Buffer.from('MTrk'), 0, 0, 0, track.length, ...track]);
+  const notes = toNotes(parseMidi(bytes.buffer).tracks[0].events).notes;
+  assert.deepEqual(notes.map((n) => [n.on, n.off]), [[0, 0.5], [0.5, 1.5]]);
+});
+
+test('MIDI import survives damaged files', () => {
+  const good = buildMidi([{ name: 'a', channel: 0, bank: 0, program: 0, events: [on(0, 60), off(1, 60)] }]);
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let i = 0; i < 5000; i++) {
+    const copy = Uint8Array.from(good);
+    for (let k = 0; k <= rnd(5); k++) copy[rnd(copy.length)] = rnd(256);
+    try { parseMidi(copy.buffer.slice(0, rnd(4) ? copy.length : rnd(copy.length))); } catch (err) { assert.match(err.message, /usable MIDI/); }
+  }
+});
+
+test('quantize snaps starts, keeps lengths, and never overlaps a pitch', () => {
+  const q = tidyNotes(quantizeNotes([{ on: 0.13, off: 0.63, note: 60, vel: 90 }, { on: 0.52, off: 0.9, note: 60, vel: 90 }], 0.25));
+  assert.deepEqual(q.map((n) => n.on), [0.25, 0.5]);
+  assert.equal(q[0].off, 0.5);
+  const events = fromNotes(q, [{ t: 0, d: [0xb0, 64, 127] }], 3);
+  assert.deepEqual(events.map((e) => e.d[0]), [0xb3 & 0xf0, 0x93, 0x83, 0x93, 0x83]);
+});
+
+test('loop folding wraps passes and closes notes at the loop point', () => {
+  const folded = foldLoop([on(0.5, 60), off(0.7, 60), on(2.25, 62), off(2.5, 62), on(3.8, 64), off(4.6, 64), on(5, 65)], 2);
+  const notes = toNotes(folded).notes.map((n) => [n.note, +n.on.toFixed(3), +n.off.toFixed(3)]);
+  assert.deepEqual(notes, [[62, 0.25, 0.5], [60, 0.5, 0.7], [64, 1.8, 1.998]]);
+  assert.equal(foldLoop([on(0.5, 60), off(3, 60)], 2, 0, 1).length, 0, 'unfinished notes wait');
+  const clipped = clipToLoop([{ t: 0, d: [0xb2, 64, 127] }, on(1, 60), off(5, 60)].map((e) => ({ ...e, d: [e.d[0] | 2, e.d[1], e.d[2]] })), 2);
+  assert.ok(clipped.every((e) => e.t < 2));
+  assert.equal(clipped.filter((e) => e.t > 1.99).length, 2);
+});
+
+test('looping sequencer repeats and accepts overdubs without moving', () => {
+  const s = synth();
+  const seq = new Sequencer(s);
+  const hits = [];
+  const send = s.send.bind(s);
+  s.send = (d) => { hits.push([seq.frame, d[0], d[1]]); send(d); };
+  seq.load([{ frame: 100, data: [0x90, 60, 90] }], 0, 1000);
+  const L = new Float32Array(1500), R = new Float32Array(1500);
+  seq.render(L, R);
+  assert.deepEqual(hits.map((h) => h[0]), [100, 100]);
+  seq.update([{ frame: 100, data: [0x90, 60, 90] }, { frame: 700, data: [0x90, 64, 90] }]);
+  seq.render(L, R);
+  assert.deepEqual(hits.slice(2).map((h) => [h[0], h[2]]), [[700, 64], [100, 60], [700, 64]]);
+  assert.ok(seq.pending);
+});
+
+test('chords and arpeggio order', () => {
+  assert.deepEqual(chordNotes(60, 'min7'), [60, 63, 67, 70]);
+  assert.deepEqual(chordNotes(125, 'major'), [125]);
+  const held = [{ note: 67, vel: 1 }, { note: 60, vel: 1 }, { note: 64, vel: 1 }];
+  const run4 = (mode, span = 1) => Array.from({ length: 6 }, (_, i) => arpNote(held, mode, span, i).note);
+  assert.deepEqual(run4('up'), [60, 64, 67, 60, 64, 67]);
+  assert.deepEqual(run4('down'), [67, 64, 60, 67, 64, 60]);
+  assert.deepEqual(run4('updown'), [60, 64, 67, 64, 60, 64]);
+  assert.deepEqual(run4('played', 2), [67, 60, 64, 79, 72, 76]);
+  assert.equal(arpNote([], 'up', 1, 0), null);
+});
+
+test('the region cache returns the same answer every time', () => {
+  const font = load();
+  const preset = findPreset(font, 0, 48);
+  assert.deepEqual(regionsFor(font, preset, 60, 100), regionsFor(font, preset, 60, 100));
+  assert.equal(regionsFor(font, preset, 60, 100)[0], regionsFor(font, preset, 60, 90)[0], 'resolved once');
+});
+
+test('the offline shell lists files that exist, and every script', () => {
+  const sw = readFileSync(new URL('sw_v1.3.0.js', root), 'utf8');
+  const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
+  for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
 });

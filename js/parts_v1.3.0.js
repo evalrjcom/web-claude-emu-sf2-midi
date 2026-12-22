@@ -1,14 +1,16 @@
-// parts_v1.2.0.js - keyboard setup (single / layer / split). Pure functions.
+// parts_v1.3.0.js - keyboard setup (single / layer / split). Pure functions.
 // Part 0 is "Upper" (the only part in single mode), part 1 is "Lower".
-import { allocChannel } from './song_v1.2.0.js';
+import { allocChannel } from './song_v1.3.0.js';
+import { CHORDS, ARPS, RATES } from './arp_v1.3.0.js';
 
 export const MODES = Object.freeze(['single', 'layer', 'split']);
 
 export const defaultPart = () => ({
   bank: 0, program: 0, volume: 100, pan: 64, reverb: 40, chorus: 0, octave: 0, pedal: true, wheels: true,
+  chord: 'off', arp: 'off', rate: '1/8', span: 1,
 });
 
-export const defaultSetup = () => ({ mode: 'single', split: 60, parts: [defaultPart(), defaultPart()] });
+export const defaultSetup = () => ({ mode: 'single', split: 60, loop: false, bars: 2, parts: [defaultPart(), defaultPart()] });
 
 /** Mixer field -> MIDI controller, so the mix is recorded and exported with each take. */
 export const PART_CC = Object.freeze({ volume: 7, pan: 10, reverb: 91, chorus: 93 });
@@ -64,6 +66,9 @@ export function sanitizeSetup(raw) {
   const int = (v, lo, hi, fallback) => (Number.isInteger(v) && v >= lo && v <= hi ? v : fallback);
   if (MODES.includes(raw.mode)) setup.mode = raw.mode;
   setup.split = int(raw.split, 1, 127, 60);
+  setup.loop = raw.loop === true;
+  setup.bars = int(raw.bars, 1, 8, 2);
+  const pick = (table, v, fallback) => (typeof v === 'string' && Object.hasOwn(table, v) ? v : fallback);
   setup.parts = setup.parts.map((d, i) => {
     const p = raw.parts?.[i] ?? {};
     return {
@@ -72,6 +77,7 @@ export function sanitizeSetup(raw) {
       reverb: int(p.reverb, 0, 127, d.reverb), chorus: int(p.chorus, 0, 127, d.chorus),
       octave: int(p.octave, -3, 3, 0),
       pedal: p.pedal !== false, wheels: p.wheels !== false,
+      chord: pick(CHORDS, p.chord, 'off'), arp: pick(ARPS, p.arp, 'off'), rate: pick(RATES, p.rate, '1/8'), span: int(p.span, 1, 3, 1),
     };
   });
   return setup;

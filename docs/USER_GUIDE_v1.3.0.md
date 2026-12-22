@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.2.0
+# Web EMU SF2 MIDI - User Guide v1.3.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -48,6 +48,34 @@ Only one part can be a drum kit.
 - **Touch piano**: multi-touch and glide; lower on a key is louder.
 - **Panic** silences everything and resets controllers.
 
+## Chords and arpeggiator
+Each part has four menus. **Chord** turns one key into a chord (not for drum kits). **Arp** plays the
+keys you hold one at a time: up, down, up/down, as played or random, at the chosen **Rate**, over
+1 to 3 **Octaves**. While recording or playing, the arpeggio locks to the tempo grid.
+
+## Loop station
+Turn on **Loop**, choose 1 to 8 bars, then press **Rec**. Keep playing: each note is heard again on the
+next pass, so you build up layers. Press **Stop** to keep the loop as one track per part. The time
+display shows bar.beat. Tempo and loop length are locked while it runs.
+**Play** with Loop on repeats the first bars of your tracks. Pedal and wheel moves are looped too.
+
+## Import a MIDI file
+In **Tracks**, press **Import MIDI** (or drop a `.mid` file on the page). Each MIDI channel becomes a
+track, played with your SoundFont; channel 10 uses drum kits. It replaces your tracks; **Undo** brings
+them back. Files up to 16 MB; MIDI format 2 is not supported.
+
+## Edit notes
+Press **Edit** on a track.
+- Drag a note to move it; drag its right edge to change its length.
+- Tap an empty spot to add a note; drag empty space to scroll.
+- **Quantize** moves every note start onto the chosen grid, using the current BPM.
+- Arrow buttons or keys nudge the selected note; **Delete** removes it. **Undo** and **Redo** work here.
+- **Save** applies the changes (with one more Undo), **Cancel** discards them.
+
+## Offline and installing
+After one online visit the app opens without a connection. Use your browser's **Install** or
+**Add to Home Screen** for an app icon. FluidR3 GM is available offline once it has finished downloading.
+
 ## Record tracks
 1. Set up your sounds, press **Rec**, play, press **Stop**. In Layer or Split, each part becomes
    its own track (only parts you actually played are kept).
@@ -62,12 +90,16 @@ Drum presets (bank 128) record on channel 10; all drum tracks must use the same 
 The click is heard only, never recorded. BPM sets the MIDI file tempo, so set it before
 saving if you want the notes to line up with bars in a DAW. There is no quantize.
 
-Tracks are remembered in this browser. The SoundFont is not: load it again after a reload.
+Tracks, settings and the last SoundFont you chose are remembered in this browser and come back after a
+reload. A very large font may not fit; you are told if so. Clearing site data removes everything.
 
 ## Save
 - **Save MIDI**: one Standard MIDI File (format 1), one track per take.
 - **Save WAV mix**: all unmuted tracks rendered offline. Choose rate and bit depth in **Setup**.
 - Per-track **MIDI** / **WAV** buttons export a single track (stems).
+
+In desktop Chrome and Edge you choose where the WAV goes and it is written there as it renders.
+Other browsers render to private storage and then download it.
 
 A WAV render uses the loaded font and the current Master volume and Reverb amount.
 

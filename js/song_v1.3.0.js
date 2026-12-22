@@ -1,4 +1,4 @@
-// song_v1.2.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.3.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
 export const PPQ = 480;

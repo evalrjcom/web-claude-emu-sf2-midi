@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.2.0 -->
+<!-- index.html - Web EMU SF2 MIDI v1.3.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -7,10 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self' https:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#15171a">
-  <link rel="icon" href="data:,">
-  <title>Web EMU SF2 MIDI v1.2.0</title>
-  <link rel="stylesheet" href="css/style_v1.2.0.css">
-  <script type="module" src="js/app_v1.2.0.js"></script>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>Web EMU SF2 MIDI v1.3.0</title>
+  <link rel="stylesheet" href="css/style_v1.3.0.css">
+  <script type="module" src="js/app_v1.3.0.js"></script>
 </head>
 <body>
   <header class="rack">
@@ -26,6 +28,8 @@
       <label class="bpm lcd-small"><input id="bpm" type="number" min="20" max="300" value="120" inputmode="numeric" aria-label="Tempo in BPM">BPM</label>
       <button id="metronome" type="button" class="btn led" aria-pressed="false">Click</button>
       <button id="countIn" type="button" class="btn led" aria-pressed="false">Count-in</button>
+      <button id="loop" type="button" class="btn led" aria-pressed="false">Loop</button>
+      <select id="bars" aria-label="Loop length"><option value="1">1 bar</option><option value="2" selected>2 bars</option><option value="3">3 bars</option><option value="4">4 bars</option><option value="5">5 bars</option><option value="6">6 bars</option><option value="7">7 bars</option><option value="8">8 bars</option></select>
     </div>
     <div class="status-strip">
       <canvas id="meter" width="120" height="10" aria-hidden="true"></canvas>
@@ -69,6 +73,8 @@
       <p id="empty" class="hint">No takes yet. Press Rec, play, then Stop. Record again to layer a new track over it.</p>
       <ol id="tracks"></ol>
       <div class="actions">
+        <label class="btn" for="midiFile">Import MIDI</label>
+        <input id="midiFile" type="file" accept=".mid,.midi,.kar,audio/midi" class="sr">
         <button id="saveMidi" type="button" class="btn primary">Save MIDI</button>
         <button id="saveWav" type="button" class="btn primary">Save WAV mix</button>
         <button id="clear" type="button" class="btn">Delete all</button>
@@ -86,7 +92,7 @@
           <input id="url" type="url" placeholder="https://…/font.sf2" aria-label="SoundFont URL">
           <button type="submit" class="btn">Load URL</button>
         </form>
-        <p class="hint">You can also drop a .sf2 file anywhere on the page. Files stay in your browser.</p>
+        <p class="hint">You can also drop a .sf2 file anywhere on the page. Files stay in your browser. A .mid file dropped here is imported as tracks.</p>
       </div>
       <div class="card">
         <h2>Sound and touch</h2>
@@ -125,6 +131,32 @@
     <input type="search" placeholder="Search sounds" aria-label="Search sounds">
     <div class="chips"></div>
     <div class="preset-list"></div>
+  </dialog>
+
+  <dialog id="editor" aria-label="Edit track">
+    <div class="sheet-head">
+      <h2>Edit track</h2>
+      <button id="edCancel" type="button" class="btn">Cancel</button>
+      <button id="edSave" type="button" class="btn primary">Save</button>
+    </div>
+    <div class="ed-tools">
+      <select id="edGrid" aria-label="Grid"><option value="1/4">1/4</option><option value="1/8">1/8</option><option value="1/8T">1/8T</option><option value="1/16" selected>1/16</option><option value="1/32">1/32</option></select>
+      <button id="edQuantize" type="button" class="btn small">Quantize</button>
+      <button id="edUndo" type="button" class="btn small">Undo</button>
+      <button id="edRedo" type="button" class="btn small">Redo</button>
+      <button id="edZoomOut" type="button" class="btn small" aria-label="Zoom out">−</button>
+      <button id="edZoomIn" type="button" class="btn small" aria-label="Zoom in">+</button>
+    </div>
+    <canvas aria-label="Piano roll"></canvas>
+    <input id="edScroll" type="range" min="0" step="0.05" value="0" aria-label="Scroll in time">
+    <div class="ed-tools">
+      <button id="edLeft" type="button" class="btn small" aria-label="Note earlier">◀</button>
+      <button id="edRight" type="button" class="btn small" aria-label="Note later">▶</button>
+      <button id="edUp" type="button" class="btn small" aria-label="Note up">▲</button>
+      <button id="edDown" type="button" class="btn small" aria-label="Note down">▼</button>
+      <button id="edDelete" type="button" class="btn small">Delete note</button>
+      <label>Velocity <input id="edVel" type="range" min="1" max="127" value="90"></label>
+    </div>
   </dialog>
 
   <div id="toast"></div>

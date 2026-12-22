@@ -1,7 +1,7 @@
-// synth_v1.2.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.3.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.2.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.3.0.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished
@@ -132,8 +132,9 @@ class Voice {
     this.first = true;
 
     // Modulator list: instrument mods replace identical defaults, preset mods add.
-    const mods = DEFAULT_MODS.filter((d) => !region.instMods.some((m) => sameMod(d, m))).concat(region.instMods);
-    this.mods = region.presetMods.length ? mods.concat(region.presetMods) : mods;
+    // Built once per region, then reused by every later note.
+    this.mods = region.mods ??= DEFAULT_MODS.filter((d) => !region.instMods.some((m) => sameMod(d, m)))
+      .concat(region.instMods, region.presetMods);
 
     const len = synth.font.smpl.length;
     this.start = clamp(s.start + g[GEN.startOfs] + g[GEN.startCoarse] * 32768, 0, len - 1);
@@ -552,27 +553,40 @@ export class Sequencer {
     this.events = [];
     this.index = 0;
     this.frame = 0;
+    this.loop = 0;
   }
 
-  load(events, startFrame = 0) {
+  /** `loopFrames` > 0 repeats the events forever; all must lie below it. */
+  load(events, startFrame = 0, loopFrames = 0) {
     this.events = events;
     this.index = 0;
     this.frame = -startFrame;
+    this.loop = loopFrames;
   }
 
-  get pending() { return this.index < this.events.length; }
+  /** Swap the events without moving the play position (loop overdubs). */
+  update(events) {
+    let lo = 0, hi = events.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (events[mid].frame < this.frame) lo = mid + 1; else hi = mid; }
+    this.events = events;
+    this.index = lo;
+  }
+
+  get pending() { return this.loop > 0 || this.index < this.events.length; }
 
   render(L, R) {
     let offset = 0;
     const n = L.length;
     while (offset < n) {
-      while (this.pending && this.events[this.index].frame <= this.frame) {
+      if (this.loop && this.frame >= this.loop) { this.frame -= this.loop; this.index = 0; }
+      while (this.index < this.events.length && this.events[this.index].frame <= this.frame) {
         const e = this.events[this.index++];
         if (e.preset) this.synth.setPreset(...e.preset);
         else this.synth.send(e.data);
       }
       let len = n - offset;
-      if (this.pending) len = Math.min(len, this.events[this.index].frame - this.frame);
+      if (this.index < this.events.length) len = Math.min(len, this.events[this.index].frame - this.frame);
+      if (this.loop) len = Math.min(len, this.loop - this.frame);
       this.synth.render(L, R, offset, len);
       offset += len;
       this.frame += len;

@@ -1,17 +1,24 @@
-// app_v1.2.0.js - controller: audio engine, SoundFont loading, input routing
+// app_v1.3.0.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { parseSF2, findPreset } from './sf2_v1.2.0.js';
-import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.2.0.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.2.0.js';
-import { Piano, noteName } from './keyboard_v1.2.0.js';
-import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.2.0.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.2.0.js';
+import { parseSF2, findPreset } from './sf2_v1.3.0.js';
+import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.3.0.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.3.0.js';
+import { Piano, noteName } from './keyboard_v1.3.0.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.3.0.js';
+import { dbGet, dbSet, dbDelete } from './store_v1.3.0.js';
+import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.3.0.js';
+import { foldLoop, clipToLoop } from './edit_v1.3.0.js';
+import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.3.0.js';
+import { RollEditor } from './editor_v1.3.0.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.3.0.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
 const PREF_IDS = ['gain', 'reverb', 'velocity', 'curve', 'rate', 'bits', 'bpm'];
+const PREF_TOGGLES = ['metronome', 'countIn'];
+const pressed = (id) => $(id).getAttribute('aria-pressed') === 'true';
 const $ = (id) => document.getElementById(id);
 
 const state = {
@@ -22,6 +29,7 @@ const state = {
   octave: 3, sustain: false, learning: false, editingPart: 0,
   loadId: 0, abort: null, rendering: false,
   transport: 0, pedalled: [], bendRange: null,
+  loop: 0, loopDirty: false, // loop length in seconds while a loop is running
   hosted: [], wanted: [{ bank: 0, program: 0 }, { bank: 0, program: 0 }],
 };
 const rpn = { msb: 127, lsb: 127 };
@@ -43,7 +51,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.2.0.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v1.3.0.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -90,7 +98,7 @@ function save(key, value) {
 }
 const load = (key) => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 // `wanted` keeps the chosen sounds even while a smaller font (the demo) lacks them.
-const savePrefs = () => save(SETUP_KEY, { setup: { ...state.setup, parts: state.setup.parts.map((p, i) => ({ ...p, ...state.wanted[i] })) }, prefs: Object.fromEntries(PREF_IDS.map((id) => [id, $(id).value])) });
+const savePrefs = () => save(SETUP_KEY, { setup: { ...state.setup, parts: state.setup.parts.map((p, i) => ({ ...p, ...state.wanted[i] })) }, prefs: { ...Object.fromEntries(PREF_IDS.map((id) => [id, $(id).value])), ...Object.fromEntries(PREF_TOGGLES.map((id) => [id, pressed(id)])), octave: state.octave } });
 
 const send = (channel, data) => post({ type: 'midi', data: [(data[0] & 0xf0) | channel, data[1], data[2]] });
 
@@ -242,7 +250,27 @@ function buildPart(i) {
     wrap.append(input, out);
     sliders.append(wrap);
   }
-  card.append(title, lcd, row, sliders);
+  const perform = el('div', 'perform');
+  const choose = (field, label, options, disabled = false) => {
+    const wrap = el('label', '', label);
+    const select = el('select');
+    for (const [value, text] of options) select.add(new Option(text, value));
+    select.value = String(part[field]);
+    select.disabled = disabled;
+    select.setAttribute('aria-label', `${PART_NAMES[i]} ${label.toLowerCase()}`);
+    select.addEventListener('change', () => {
+      releaseKeys();
+      part[field] = field === 'span' ? Number(select.value) : select.value;
+      savePrefs(); renderParts();
+    });
+    wrap.append(select);
+    perform.append(wrap);
+  };
+  choose('chord', 'Chord', Object.entries(CHORD_NAMES), preset.bank === 128);
+  choose('arp', 'Arp', Object.entries(ARPS));
+  choose('rate', 'Rate', Object.keys(RATES).map((r) => [r, r]), part.arp === 'off');
+  choose('span', 'Octaves', [['1', '1'], ['2', '2'], ['3', '3']], part.arp === 'off');
+  card.append(title, lcd, row, perform, sliders);
   return card;
 }
 
@@ -257,7 +285,15 @@ function renderParts() {
 }
 
 // ---- SoundFont loading ------------------------------------------------------
-async function useFont(blob, label, id) {
+/** Remember the user's own choice of SoundFont for the next visit. */
+function rememberFont(record) {
+  dbSet('font', record).catch(() => {
+    dbDelete('font').catch(() => {});
+    status(`${record.name} is too large to remember on this device`, { error: true });
+  });
+}
+
+async function useFont(blob, label, id, keep) {
   if (blob.size > MAX_FONT_BYTES) throw new Error('SoundFont is larger than 1 GB');
   status(`Reading ${label}…`);
   const buffer = await blob.arrayBuffer();
@@ -285,21 +321,22 @@ async function useFont(blob, label, id) {
   renderParts();
   syncKeyboard();
   status(`${font.name}: ${state.presets.length} presets ready`);
+  if (keep) rememberFont(keep);
 }
 
 async function loadFile(file) {
   const id = ++state.loadId;
   state.abort?.abort(new Error('Cancelled'));
-  try { await useFont(file, file.name, id); } catch (err) { if (id === state.loadId) fail(err); }
+  try { await useFont(file, file.name, id, { kind: 'file', name: file.name, blob: file }); } catch (err) { if (id === state.loadId) fail(err); }
 }
 
-const busy = () => recording() || state.playing || held.size > 0 || $('browser').open;
+const busy = () => recording() || state.playing || held.size > 0 || $('browser').open || $('editor').open;
 
 /**
  * Load a hosted entry or a URL. With `whenIdle`, the swap waits until nothing is
  * playing, so a background download never cuts you off. Resolves true on success.
  */
-async function loadRemote(source, label, { whenIdle = false } = {}) {
+async function loadRemote(source, label, { whenIdle = false, keep = null } = {}) {
   const id = ++state.loadId;
   state.abort?.abort(new Error('Cancelled'));
   const abort = new AbortController();
@@ -326,7 +363,8 @@ async function loadRemote(source, label, { whenIdle = false } = {}) {
     }
     while (whenIdle && busy() && id === state.loadId) await new Promise((done) => setTimeout(done, 300));
     if (id !== state.loadId) return false;
-    await useFont(blob, label, id);
+    // A URL font is stored whole so it also works offline; hosted fonts keep their name only.
+    await useFont(blob, label, id, keep && (keep.kind === 'url' ? { ...keep, blob } : keep));
     return id === state.loadId;
   } catch (err) {
     if (id !== state.loadId) return false;
@@ -354,45 +392,56 @@ async function loadManifest() {
 }
 
 /**
- * Start-up order: a small local font first so you can play at once, then the
- * default (large) one in the background.
+ * Start-up order: a shared link, else the font you used last, else the default. A
+ * small local font loads first so you can play while a large one is fetched.
  */
 async function loadInitial() {
   const main = state.hosted.find((e) => e.default) ?? state.hosted[0];
   const starter = state.hosted.find((e) => e !== main && !e.parts);
   const linked = new URLSearchParams(location.search).get('sf2');
+  const mine = () => state.loadId + 1; // id the next load will get
   if (linked) {
     const entry = state.hosted.find((e) => `soundfonts/${e.file}` === linked);
-    const mine = state.loadId + 1;
+    const id = mine();
     if (await (entry ? loadHosted(entry) : loadRemote({ url: linked }, 'SoundFont'))) return;
-    if (state.loadId !== mine) return; // the user picked something else meanwhile
+    if (state.loadId !== id) return; // the user picked something else meanwhile
   }
-  if (starter) {
-    const mine = state.loadId + 1;
+  const last = await dbGet('font').catch(() => null);
+  if (state.loadId && !linked) return;
+  if (last?.blob instanceof Blob) {
+    const id = ++state.loadId;
+    try { await useFont(last.blob, String(last.name), id); return; } catch (err) { if (id !== state.loadId) return; fail(err); }
+  }
+  const chosen = last?.kind === 'hosted' ? state.hosted.find((e) => e.file === last.file) : null;
+  const target = chosen ?? main;
+  if (starter && starter !== target) {
+    const id = mine();
     await loadHosted(starter);
-    if (state.loadId !== mine) return;
+    if (state.loadId !== id) return;
   }
-  if (main && navigator.connection?.saveData) status('Data saver is on: pick FluidR3 in Setup when you want the full sound set');
-  else if (main) await loadHosted(main, { whenIdle: Boolean(starter) });
+  if (target && !chosen && target.parts && navigator.connection?.saveData) status('Data saver is on: pick FluidR3 in Setup when you want the full sound set');
+  else if (target) await loadHosted(target, { whenIdle: state.hasFont });
   if (linked) fail('Could not load the linked SoundFont');
   if (!state.hasFont) { $('fontBtn').textContent = 'No SoundFont'; showTab($('tab-setup')); }
 }
 
 // ---- Playing ----------------------------------------------------------------
-function record(channel, data, timeStamp) {
+/** `at` is an audio-clock time for scheduled notes; live input uses its event timestamp. */
+function record(channel, data, timeStamp, at) {
   const take = state.takes?.find((t) => t.channel === channel);
   if (!take || take.events.length >= MAX_EVENTS) return;
   // Map the input timestamp onto the audio clock, then remove output latency.
-  const when = state.ctx.currentTime + (timeStamp - performance.now()) / 1000;
-  const raw = when - state.startAt - state.latency;
+  const raw = at === undefined
+    ? state.ctx.currentTime + (timeStamp - performance.now()) / 1000 - state.startAt - state.latency
+    : at - state.startAt;
   // Count-in practice is not part of the take; slightly early downbeats are.
   if (raw < -0.15 && (data[0] & 0xf0) === 0x90) return;
-  const t = Math.min(MAX_SECONDS, Math.max(0, raw));
-  const prev = take.events.length ? take.events[take.events.length - 1].t : 0;
-  take.events.push({ t: Math.max(t, prev), d: [data[0], data[1], data[2]] });
+  take.events.push({ t: Math.min(MAX_SECONDS, Math.max(0, raw)), d: [data[0], data[1], data[2]] });
+  state.loopDirty = true; // sorted when the take ends or the loop is refreshed
 }
 
-const held = new Map(); // physical key -> { sources, sounding: [{channel, note}] }
+const held = new Map(); // physical key -> { sources, sounding: [{channel, note}], arps: [part] }
+const counts = new Map(); // channel:note -> keys holding it (chords can share notes)
 function noteOn(key, velocity, source, timeStamp = performance.now()) {
   if (key < 0 || key > 127) return;
   if (state.learning) { state.learning = false; setSplit(key); return status(`Split point set to ${noteName(state.setup.split)}`); }
@@ -403,29 +452,92 @@ function noteOn(key, velocity, source, timeStamp = performance.now()) {
   else if (existing) { existing.sources.add(source); return; }
   // Remember where this key went, so its release goes to the same place.
   const sounding = [];
+  const arpeggiated = [];
   if (state.hasFont) {
     for (const { part, note } of routeKey(state.setup, key)) {
+      const settings = state.setup.parts[part];
+      const notes = chordNotes(note, settings.bank === 128 ? 'off' : settings.chord);
+      if (settings.arp !== 'off' && state.ctx) {
+        arps[part].held.set(key, notes.map((n) => ({ note: n, vel: velocity })));
+        arpeggiated.push(part);
+        startArp(part);
+        continue;
+      }
       const channel = state.channels[part];
-      const data = [0x90, note, velocity];
-      send(channel, data);
-      record(channel, data, timeStamp);
-      sounding.push({ channel, note });
+      for (const n of notes) {
+        const id = `${channel}:${n}`;
+        const holders = counts.get(id) ?? 0;
+        // Close a note that is already sounding, so every note-on has its own note-off.
+        if (holders) play(channel, [0x80, n, 0], timeStamp);
+        play(channel, [0x90, n, velocity], timeStamp);
+        counts.set(id, holders + 1);
+        sounding.push({ channel, note: n });
+      }
     }
   }
-  held.set(key, { sources: new Set([source]), sounding });
+  held.set(key, { sources: new Set([source]), sounding, arps: arpeggiated });
   piano.paint(key, true);
+}
+
+function play(channel, data, timeStamp) {
+  send(channel, data);
+  record(channel, data, timeStamp);
 }
 
 function noteOff(key, source, timeStamp = performance.now()) {
   const entry = held.get(key);
   if (!entry?.sources.delete(source) || entry.sources.size) return;
   held.delete(key);
+  for (const part of entry.arps) arps[part].held.delete(key);
   for (const { channel, note } of entry.sounding) {
-    const data = [0x80, note, 0];
-    send(channel, data);
-    record(channel, data, timeStamp);
+    const id = `${channel}:${note}`;
+    const holders = counts.get(id) - 1;
+    if (holders > 0) { counts.set(id, holders); continue; }
+    counts.delete(id);
+    play(channel, [0x80, note, 0], timeStamp);
   }
   piano.paint(key, false);
+}
+
+// ---- Arpeggiator ------------------------------------------------------------
+const arps = [0, 1].map(() => ({ held: new Map(), running: false, next: 0, step: 0 }));
+let arpTimer = 0;
+const stepSeconds = (part) => 60 / bpm() / (RATES[state.setup.parts[part].rate] ?? 2);
+
+function startArp(part) {
+  const a = arps[part];
+  if (a.running) return;
+  const now = state.ctx.currentTime;
+  const dur = stepSeconds(part);
+  a.running = true;
+  a.step = 0;
+  // Lock to the song grid while the transport runs; else allow 30 ms to gather a chord.
+  a.next = state.playing || recording() ? state.startAt + Math.ceil((now + 0.005 - state.startAt) / dur) * dur : now + 0.03;
+  arpTimer ||= setInterval(tickArps, 25);
+}
+
+/** Schedule arpeggio notes slightly ahead on the audio clock (further in a hidden tab). */
+function tickArps() {
+  const now = state.ctx.currentTime;
+  const horizon = now + (document.hidden ? 1.2 : 0.1);
+  arps.forEach((a, part) => {
+    if (!a.running) return;
+    if (!a.held.size) { a.running = false; return; }
+    const settings = state.setup.parts[part];
+    const channel = state.channels[part];
+    const dur = stepSeconds(part);
+    if (a.next < now - dur) a.next = now; // never burst missed steps
+    const notes = [...new Map([...a.held.values()].flat().map((h) => [h.note, h])).values()];
+    for (; a.next < horizon; a.next += dur) {
+      const pick = arpNote(notes, settings.arp, settings.span, a.step++);
+      if (!pick) break;
+      for (const [at, data] of [[a.next, [0x90, pick.note, pick.vel]], [a.next + dur * 0.8, [0x80, pick.note, 0]]]) {
+        post({ type: 'midiAt', time: at, data: [data[0] | channel, data[1], data[2]] });
+        record(channel, data, 0, at);
+      }
+    }
+  });
+  if (!arps.some((a) => a.running)) { clearInterval(arpTimer); arpTimer = 0; }
 }
 
 function releaseSource(prefix) {
@@ -583,6 +695,7 @@ function shiftOctave(by) {
   if (next === state.octave) return;
   state.octave = next;
   syncKeyboard();
+  savePrefs();
 }
 
 // ---- Transport --------------------------------------------------------------
@@ -618,18 +731,42 @@ function scheduleClicks() {
     beat++;
     nextBeat += spb;
   }
+  if (state.loop && recording() && state.loopDirty) refreshLoop();
   if (recording() && now - state.startAt >= MAX_SECONDS) stopTransport();
 }
 
 function animate() {
-  const t = state.ctx.currentTime - state.startAt;
-  const shown = t < 0 ? `-${Math.ceil(-t / (60 / bpm()))}` : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+  const elapsed = state.ctx.currentTime - state.startAt;
+  const beats = 60 / bpm();
+  const t = state.loop && elapsed >= 0 ? elapsed % state.loop : elapsed;
+  const shown = t < 0 ? `-${Math.ceil(-t / beats)}`
+    : state.loop ? `${Math.floor(t / beats / 4) + 1}.${Math.floor(t / beats) % 4 + 1}` // bar.beat
+      : `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
   $('time').textContent = shown;
-  if (recording() && t > state.songLength) { state.songLength = Math.ceil(t / 8 + 0.5) * 8; drawTracks(); }
+  if (!state.loop && recording() && t > state.songLength) { state.songLength = Math.ceil(t / 8 + 0.5) * 8; drawTracks(); }
   const left = `${Math.min(100, Math.max(0, (t / state.songLength) * 100))}%`;
   for (const head of document.querySelectorAll('.head')) head.style.left = left;
   frame = requestAnimationFrame(animate);
 }
+
+/** Engine events for the given tracks, without resetting channels being played live. */
+function engineEvents(tracks, live) {
+  const clipped = state.loop ? tracks.map((t) => ({ ...t, events: clipToLoop(t.events, state.loop) })) : tracks;
+  return toEngineEvents(clipped, state.ctx.sampleRate)
+    .filter((e) => !(e.setup && live.has(e.preset ? e.preset[0] : e.data[0] & 15)));
+}
+
+/** Loop overdub: play what has been recorded so far from the next pass on. */
+function refreshLoop() {
+  const upTo = state.ctx.currentTime - state.startAt - 0.03;
+  // Scheduled arpeggio notes still in the future are picked up by a later refresh.
+  state.loopDirty = state.takes.some((t) => t.events.some((e) => e.t > upTo));
+  const layers = state.takes.map((t) => ({ ...t, events: foldLoop(t.events.slice(t.initial), state.loop, t.channel, upTo) }));
+  const audible = state.tracks.filter((t) => !t.muted);
+  post({ type: 'update', events: engineEvents([...audible, ...layers], new Set(state.takes.map((t) => t.channel))) });
+}
+
+const lockWhileRunning = (on) => { for (const id of ['bpm', 'loop', 'bars']) $(id).disabled = on; };
 
 async function startTransport(withRecord) {
   if (state.playing || recording()) stopTransport();
@@ -652,7 +789,8 @@ async function startTransport(withRecord) {
   const countIn = withRecord && $('countIn').getAttribute('aria-pressed') === 'true' ? 4 * (60 / bpm()) : 0;
   const lead = state.ctx.currentTime + 0.1;
   state.startAt = lead + countIn;
-  state.latency = audible.length || countIn || $('metronome').getAttribute('aria-pressed') === 'true'
+  state.loop = pressed('loop') ? Number($('bars').value) * 4 * (60 / bpm()) : 0;
+  state.latency = audible.length || countIn || state.loop || pressed('metronome')
     ? (state.ctx.outputLatency || state.ctx.baseLatency || 0) : 0;
   nextBeat = lead;
   beat = countIn ? -4 : 0;
@@ -665,18 +803,23 @@ async function startTransport(withRecord) {
       return {
         name: preset.name, channel: state.channels[i], bank: preset.bank, program: preset.program, muted: false,
         events: partState(i).map((d) => ({ t: 0, d })),
+        initial: partState(i).length, // the opening mixer state is not replayed by overdubs
       };
     });
   }
   const live = new Set(withRecord ? state.takes.map((t) => t.channel) : []);
   // Never reset a channel you are playing on (drum overdubs share channel 10).
-  const events = toEngineEvents(audible, state.ctx.sampleRate)
-    .filter((e) => !(e.setup && live.has(e.preset ? e.preset[0] : e.data[0] & 15)));
-  if (events.length) {
-    post({ type: 'play', id: token, events, channels: audible.map((t) => t.channel).filter((c) => !live.has(c)), startAt: state.startAt });
+  const events = engineEvents(audible, live);
+  if (events.length || state.loop) {
+    const channels = audible.map((t) => t.channel).filter((c) => !live.has(c));
+    // Loop layers play on the live channels too, so stopping must silence those as well.
+    if (state.loop) channels.push(...live);
+    post({ type: 'play', id: token, events, channels, startAt: state.startAt, loop: Math.round(state.loop * state.ctx.sampleRate) });
   }
   state.playing = true;
-  state.songLength = Math.max(8, ...state.tracks.map(trackDuration));
+  state.songLength = state.loop || Math.max(8, ...state.tracks.map(trackDuration));
+  state.loopDirty = false;
+  lockWhileRunning(true);
   drawTracks();
   timer = setInterval(scheduleClicks, 25);
   scheduleClicks();
@@ -698,12 +841,17 @@ function stopTransport() {
     codeNotes.clear();
     setSustain(false);
     state.takes = null;
-    saved = takes.filter((t) => t.events.some((e) => (e.d[0] & 0xf0) === 0x90));
+    saved = takes.filter((t) => t.events.some((e) => (e.d[0] & 0xf0) === 0x90)).map(({ initial, ...take }) => ({
+      ...take,
+      events: state.loop ? foldLoop(take.events, state.loop, take.channel) : take.events.sort((a, b) => a.t - b.t),
+    }));
     state.tracks.push(...saved);
   }
   if (!state.playing && !takes) return;
   post({ type: 'stop' });
   state.playing = false;
+  state.loop = 0;
+  lockWhileRunning(false);
   $('record').setAttribute('aria-pressed', 'false');
   for (const head of document.querySelectorAll('.head')) head.style.left = '0';
   if (!takes) {
@@ -721,8 +869,24 @@ function stopTransport() {
 }
 
 // ---- Track list -------------------------------------------------------------
+function storeTracks() {
+  dbSet('tracks', state.tracks)
+    .then(() => { try { localStorage.removeItem(TRACKS_KEY); } catch { /* blocked */ } })
+    .catch(() => {
+      // The older database copy must not win over this newer one at the next start.
+      dbDelete('tracks').catch(() => {});
+      if (!save(TRACKS_KEY, state.tracks)) fail('Browser storage is full or blocked; save a MIDI file to keep your work');
+    });
+}
+
+/** IndexedDB first; takes saved by earlier versions live in localStorage. */
+async function restoreTracks() {
+  const stored = await dbGet('tracks').catch(() => undefined);
+  return sanitizeTracks(stored ?? load(TRACKS_KEY) ?? []);
+}
+
 function tracksChanged() {
-  if (!save(TRACKS_KEY, state.tracks)) fail('Browser storage is full or blocked; save a MIDI file to keep your work');
+  storeTracks();
   renderTracks();
   applyParts();
 }
@@ -768,6 +932,7 @@ function renderTracks() {
     const mute = button('Mute', 'btn small led', () => { stopTransport(); track.muted = !track.muted; tracksChanged(); });
     mute.setAttribute('aria-pressed', String(track.muted));
     tools.append(mute,
+      button('Edit', 'btn small', () => editTrack(track)),
       button('MIDI', 'btn small', () => saveMidi([track], fileStem(track.name))),
       button('WAV', 'btn small', () => saveWav([track], fileStem(track.name))),
       button('Delete', 'btn small', () => removeTracks([track])));
@@ -778,6 +943,42 @@ function renderTracks() {
   $('empty').hidden = state.tracks.length > 0;
   for (const id of ['saveMidi', 'saveWav', 'clear']) $(id).disabled = !state.tracks.length;
   drawTracks();
+}
+
+function editTrack(track) {
+  stopTransport();
+  releaseKeys();
+  editor.open(track, bpm(), (events) => {
+    const before = track.events;
+    const apply = (next) => { stopTransport(); track.events = next; tracksChanged(); };
+    apply(events);
+    status('Track updated', { label: 'Undo', action: () => apply(before) });
+  });
+}
+
+/** Short preview of one note while editing. */
+function audition(track, { note, vel }) {
+  if (!state.node) return;
+  resume();
+  post({ type: 'preset', channel: track.channel, bank: track.bank, program: track.program });
+  send(track.channel, [0x90, note, vel]);
+  setTimeout(() => { send(track.channel, [0x80, note, 0]); applyParts(); }, 250);
+}
+
+async function importMidi(file) {
+  try {
+    if (file.size > MAX_MIDI_BYTES) throw new Error('MIDI file is larger than 16 MB');
+    const song = parseMidi(await file.arrayBuffer());
+    stopTransport();
+    const before = state.tracks;
+    const tempo = $('bpm').value;
+    const apply = (tracks, bpmValue) => { stopTransport(); state.tracks = tracks; $('bpm').value = bpmValue; savePrefs(); tracksChanged(); };
+    apply(sanitizeTracks(song.tracks), song.bpm);
+    showTab($('tab-tracks'));
+    status(`Imported ${file.name}${song.truncated ? ' (shortened: too long)' : ''}. It replaced your tracks.`, { label: 'Undo', action: () => apply(before, tempo) });
+  } catch (err) {
+    fail(err);
+  }
 }
 
 // ---- Export -----------------------------------------------------------------
@@ -797,29 +998,41 @@ function saveMidi(tracks, stem) {
   status('MIDI file saved');
 }
 
-function saveWav(tracks, stem) {
+async function saveWav(tracks, stem) {
   if (!state.fontBlob) return fail('Load a SoundFont first');
   if (!tracks.length) return fail('Every track is muted');
   if (state.rendering) return status('A WAV render is already running');
   state.rendering = true;
-  const worker = new Worker(new URL('./render-worker_v1.2.0.js', import.meta.url), { type: 'module' });
+  const name = `${stem}_${stamp()}.wav`;
+  let handle = null;
+  if (window.showSaveFilePicker) { // must be asked for while the click is still fresh
+    try {
+      handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'WAV audio', accept: { 'audio/wav': ['.wav'] } }] });
+    } catch (err) {
+      if (err.name === 'AbortError') { state.rendering = false; return; }
+    }
+  }
+  const worker = new Worker(new URL('./render-worker_v1.3.0.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
   const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; status(message, { error }); };
   worker.onmessage = ({ data }) => {
     if (data.progress !== undefined) bar.value = data.progress;
-    else if (data.blob) { download(data.blob, `${stem}_${stamp()}.wav`); finish('WAV file saved'); }
-    else finish(data.error, true);
+    else if (data.done) {
+      if (data.file) download(data.file, name);
+      finish('WAV file saved');
+    } else finish(data.error, true);
   };
   worker.onerror = () => finish('WAV render failed (the SoundFont may be too large for this device)', true);
   status('Rendering WAV…');
   worker.postMessage({
-    font: state.fontBlob, tracks,
+    font: state.fontBlob, tracks, handle,
     options: { sampleRate: Number($('rate').value), bits: Number($('bits').value), gain: Number($('gain').value), reverb: Number($('reverb').value) },
   });
 }
 
 // ---- Wiring -----------------------------------------------------------------
+const editor = new RollEditor($('editor'), { audition });
 const browser = new PresetBrowser($('browser'), (preset) => {
   const i = state.editingPart;
   // FIX: the refusal message was hidden behind the modal; close it so it can be read.
@@ -852,14 +1065,16 @@ function toggle(id, onChange) {
   });
 }
 
+const openFile = (file) => (/\.(mid|midi|kar)$/i.test(file.name) ? importMidi(file) : loadFile(file));
+
 function wire() {
   $('file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) { startAudio(); loadFile(f); } e.target.value = ''; });
   const isFile = (e) => e.dataTransfer?.types.includes('Files');
   addEventListener('dragover', (e) => { if (isFile(e)) { e.preventDefault(); document.body.classList.add('dragging'); } });
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
-  addEventListener('drop', (e) => { document.body.classList.remove('dragging'); if (isFile(e)) { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loadFile(f); } });
-  $('hosted').addEventListener('change', (e) => { const entry = state.hosted[e.target.value]; if (e.target.value && entry) { startAudio(); loadHosted(entry); } e.target.value = ''; });
-  $('urlForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('url').value.trim(); if (v) loadRemote({ url: v }, 'SoundFont'); });
+  addEventListener('drop', (e) => { document.body.classList.remove('dragging'); if (isFile(e)) { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); } });
+  $('hosted').addEventListener('change', (e) => { const entry = state.hosted[e.target.value]; if (e.target.value && entry) { startAudio(); loadHosted(entry, { keep: { kind: 'hosted', name: entry.name, file: entry.file } }); } e.target.value = ''; });
+  $('urlForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('url').value.trim(); if (v) loadRemote({ url: v }, 'SoundFont', { keep: { kind: 'url', name: 'SoundFont' } }); });
   for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener('click', () => showTab(tab));
   $('fontBtn').addEventListener('click', () => showTab($('tab-setup')));
 
@@ -884,9 +1099,12 @@ function wire() {
   $('octUp').addEventListener('click', () => shiftOctave(1));
   $('sustain').addEventListener('click', () => setSustain(!state.sustain));
   toggle('hide', (on) => { releaseSource('ptr:'); document.querySelector('.dock').classList.toggle('collapsed', on); $('hide').textContent = on ? 'Show keys' : 'Hide keys'; });
-  toggle('metronome');
-  toggle('countIn');
-  $('panic').addEventListener('click', () => { stopTransport(); releaseAll(); controllers.clear(); state.bendRange = null; state.learning = false; post({ type: 'panic' }); applyParts(); });
+  toggle('metronome', savePrefs);
+  toggle('countIn', savePrefs);
+  toggle('loop', (on) => { state.setup.loop = on; savePrefs(); });
+  $('bars').addEventListener('change', () => { state.setup.bars = Number($('bars').value); savePrefs(); });
+  $('midiFile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) { startAudio(); importMidi(f); } e.target.value = ''; });
+  $('panic').addEventListener('click', () => { stopTransport(); releaseAll(); controllers.clear(); state.bendRange = null; state.learning = false; post({ type: 'panic' }); counts.clear(); applyParts(); });
   $('record').addEventListener('click', () => (recording() ? stopTransport() : startTransport(true).catch(fail)));
   $('play').addEventListener('click', () => startTransport(false).catch(fail));
   $('stop').addEventListener('click', stopTransport);
@@ -918,12 +1136,18 @@ async function main() {
   state.setup = sanitizeSetup(stored?.setup);
   for (const id of PREF_IDS) if (typeof stored?.prefs?.[id] === 'string') $(id).value = stored.prefs[id];
   for (const id of ['curve', 'rate', 'bits']) if ($(id).selectedIndex < 0) $(id).selectedIndex = 0;
-  state.tracks = sanitizeTracks(load(TRACKS_KEY) ?? []);
+  for (const id of PREF_TOGGLES) $(id).setAttribute('aria-pressed', String(stored?.prefs?.[id] === true));
+  const octave = stored?.prefs?.octave;
+  if (Number.isInteger(octave) && octave >= 0 && octave <= 7) state.octave = octave;
+  $('loop').setAttribute('aria-pressed', String(state.setup.loop));
+  $('bars').value = String(state.setup.bars);
+  state.tracks = await restoreTracks(); // before wiring, so a new take cannot be overwritten
   wire();
   renderParts();
   renderTracks();
   state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
   await loadManifest();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.3.0.js').catch(() => {}); // offline use is optional
   if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 

@@ -1,4 +1,4 @@
-# web-claude-emu-sf2-midi v1.2.0
+# web-claude-emu-sf2-midi v1.3.0
 
 A SoundFont (SF2) instrument that runs in your browser. Play it from a MIDI controller,
 computer keyboard or touch piano, record tracks, and save them as MIDI or WAV.
@@ -11,6 +11,12 @@ recordings are never uploaded.
 - **Load your own `.sf2`**: open or drop a file, pick a hosted one, or load from an https URL
 - **Single, Layer or Split**: two parts, each with volume, pan, reverb, chorus and octave
 - **Multitrack recording**: overdub, metronome, count-in, mute, delete and undo
+- **Loop station**: a 1 to 8 bar loop you overdub continuously
+- **Chords and arpeggiator** for each part
+- **MIDI import**: play any `.mid` file with your SoundFont
+- **Piano-roll editor** with quantize, undo and redo
+- **Remembers your work**: tracks, settings and your last SoundFont come back after a reload
+- **Installs and works offline** (PWA)
 - **Export**: Standard MIDI File (format 1), or WAV at 16-bit, 24-bit or 32-bit float, as a mix or single tracks
 
 ## Quick start
@@ -49,14 +55,18 @@ Only publish fonts whose licence allows it.
 
 ## Test
 ```sh
-npm test    # Node 20+
+npm test                                # unit tests, Node 20+
+pip install playwright && playwright install chromium
+npm run test:browser                    # end-to-end checks in Chromium
 ```
+GitHub Actions runs both on every push.
 
 ## Project layout
 | Path | Contents |
 |---|---|
 | `index.html`, `css/` | page and styles |
-| `js/` | app, SF2 parser, synth engine, audio worklet, WAV renderer, downloader |
+| `js/` | app, SF2 parser, synth engine, audio worklet, WAV renderer, MIDI reader, editor, storage |
+| `sw_v1.3.0.js`, `manifest.webmanifest`, `icons/` | offline install |
 | `soundfonts/` | font list, demo font, FluidR3 GM in three parts |
 | `docs/` | user and developer guides |
 | `tests/`, `tools/` | automated tests and demo font generator |
@@ -66,8 +76,8 @@ SF3 (compressed) fonts are not supported, 24-bit samples play at 16-bit, and lar
 may exceed a phone's memory, especially during WAV export.
 
 ## Documentation
-- [User guide](docs/USER_GUIDE_v1.2.0.md)
-- [Developer guide](docs/DEVELOPER_GUIDE_v1.2.0.md)
+- [User guide](docs/USER_GUIDE_v1.3.0.md)
+- [Developer guide](docs/DEVELOPER_GUIDE_v1.3.0.md)
 
 ## Credits and licences
 - **FluidR3 GM** by Frank Wen, MIT: [licence](soundfonts/FluidR3_GM/LICENSE.txt)

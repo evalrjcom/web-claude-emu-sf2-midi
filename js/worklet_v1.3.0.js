@@ -1,7 +1,7 @@
-// worklet_v1.2.0.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.3.0.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { parseSF2 } from './sf2_v1.2.0.js';
-import { Synth, Sequencer } from './synth_v1.2.0.js';
+import { parseSF2 } from './sf2_v1.3.0.js';
+import { Synth, Sequencer } from './synth_v1.3.0.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {
@@ -12,12 +12,18 @@ class SF2Processor extends AudioWorkletProcessor {
     this.channels = [];
     this.ticks = 0;
     this.peak = 0;
+    this.timed = []; // arpeggiator messages, sorted by audio-clock time
     this.port.onmessage = ({ data }) => this.handle(data);
   }
 
   handle(m) {
     try {
       if (m.type === 'midi') this.synth.send(m.data);
+      else if (m.type === 'midiAt') {
+        let i = this.timed.length;
+        while (i > 0 && this.timed[i - 1].time > m.time) i--;
+        this.timed.splice(i, 0, m);
+      } else if (m.type === 'update') { if (this.playing) this.seq.update(m.events); }
       else if (m.type === 'preset') this.synth.setPreset(m.channel, m.bank, m.program);
       else if (m.type === 'font') {
         this.stop();
@@ -28,10 +34,10 @@ class SF2Processor extends AudioWorkletProcessor {
         this.channels = m.channels;
         this.playId = m.id;
         const start = Math.max(0, Math.round((m.startAt - currentTime) * sampleRate));
-        this.seq.load(m.events, start);
+        this.seq.load(m.events, start, m.loop);
         this.playing = true;
       } else if (m.type === 'stop') this.stop();
-      else if (m.type === 'panic') { this.stop(); this.synth.panic(); }
+      else if (m.type === 'panic') { this.timed.length = 0; this.stop(); this.synth.panic(); }
       else if (m.type === 'config') {
         if (Number.isFinite(m.gain)) this.synth.gain = m.gain;
         if (Number.isFinite(m.reverb)) this.synth.reverbLevel = m.reverb;
@@ -55,6 +61,8 @@ class SF2Processor extends AudioWorkletProcessor {
     const out = outputs[0];
     const L = out[0];
     const R = out[1] || out[0];
+    const due = currentTime + L.length / sampleRate;
+    while (this.timed.length && this.timed[0].time < due) this.synth.send(this.timed.shift().data);
     this.seq.render(L, R);
     if (this.playing && !this.seq.pending) {
       this.playing = false;

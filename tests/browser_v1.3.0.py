@@ -1,0 +1,195 @@
+"""browser_v1.3.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.3.0.py
+Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
+import os, subprocess, sys, tempfile, time
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+PORT = int(os.environ.get('PORT', '8791'))
+URL = f'http://127.0.0.1:{PORT}/'
+failures = []
+
+
+def check(ok, message):
+    print(('ok   ' if ok else 'FAIL ') + message, flush=True)
+    if not ok:
+        failures.append(message)
+
+
+def until(predicate, what, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            if predicate():
+                return check(True, what)
+        except Exception:  # the page may be mid-reload
+            pass
+        time.sleep(0.1)
+    check(False, what)
+
+
+FAKE_MIDI = """
+window.fakeIn = {id: 'k1', name: 'Fake Keys', state: 'connected', type: 'input'};
+navigator.requestMIDIAccess = async () => ({inputs: new Map([['k1', window.fakeIn]])});
+window.midi = (...d) => window.fakeIn.onmidimessage({data: d, target: window.fakeIn, timeStamp: performance.now()});
+delete window.showSaveFilePicker;  // headless Chrome cannot answer the dialog
+"""
+TRACKS = """() => new Promise((done) => { const open = indexedDB.open('web-emu-sf2-midi', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('kv');
+  open.onsuccess = () => { const get = open.result.transaction('kv').objectStore('kv').get('tracks');
+    get.onsuccess = () => { done(get.result ?? []); open.result.close(); }; }; })"""
+
+
+def run(p, profile):
+    ctx = p.chromium.launch_persistent_context(
+        profile, executable_path=os.environ.get('CHROME') or None, accept_downloads=True,
+        args=['--autoplay-policy=no-user-gesture-required'], viewport={'width': 1200, 'height': 900})
+    # Data saver keeps the 148 MB default font out of the general tests.
+    ctx.add_init_script(FAKE_MIDI + "Object.defineProperty(navigator, 'connection', {get: () => ({saveData: true})});")
+    page = ctx.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    text = page.text_content
+    tracks = lambda: page.evaluate(TRACKS)
+    notes = lambda t: [e['d'][1] for e in t['events'] if e['d'][0] & 0xF0 == 0x90]
+    voices = lambda: int(text('#voices').split()[0])
+    ready = lambda: until(lambda: '·' in text('#fontBtn'), 'font ready')
+
+    page.goto(URL)
+    ready()
+    page.click('#midi')
+
+    # record, reload, restore
+    page.click('#record'); time.sleep(0.3)
+    page.evaluate('midi(0x90, 60, 100)'); time.sleep(0.3); page.evaluate('midi(0x80, 60, 0)')
+    page.click('#stop')
+    until(lambda: len(tracks()) == 1, 'take saved to IndexedDB')
+    page.reload(); ready(); page.click('#midi')
+    check(text('#trackCount') == '1', 'take restored after reload')
+
+    # chord mode
+    page.select_option('.part select[aria-label="Upper chord"]', 'major')
+    page.click('#record'); time.sleep(0.2)
+    page.evaluate('midi(0x90, 60, 100)'); time.sleep(0.3); page.evaluate('midi(0x80, 60, 0)')
+    page.click('#stop')
+    until(lambda: sorted(notes(tracks()[-1])) == [60, 64, 67], 'chord mode records three notes')
+    page.select_option('.part select[aria-label="Upper chord"]', 'off')
+
+    # arpeggiator
+    page.select_option('.part select[aria-label="Upper arp"]', 'up')
+    page.select_option('.part select[aria-label="Upper rate"]', '1/16')
+    page.click('#record'); time.sleep(0.2)
+    page.evaluate('midi(0x90, 64, 100); midi(0x90, 60, 100)'); time.sleep(1.0)
+    page.evaluate('midi(0x80, 64, 0); midi(0x80, 60, 0)'); time.sleep(0.2)
+    page.click('#stop')
+    until(lambda: len(notes(tracks()[-1])) >= 6 and set(notes(tracks()[-1])) == {60, 64}, 'arpeggiator records a pattern')
+    until(lambda: voices() == 0, 'no stuck arpeggio notes')
+    page.select_option('.part select[aria-label="Upper arp"]', 'off')
+
+    # loop station: one bar at 240 BPM is one second
+    page.click('#tab-tracks'); page.click('#clear'); page.click('#tab-play')
+    page.fill('#bpm', '240'); page.click('#loop'); page.select_option('#bars', '1'); page.click('#record')
+    time.sleep(0.4); page.evaluate('midi(0x90, 72, 100)'); time.sleep(0.15); page.evaluate('midi(0x80, 72, 0)')
+    time.sleep(0.75)  # into the second pass, before the note comes round
+    heard = []
+    for _ in range(25):
+        heard.append(voices()); time.sleep(0.05)
+    check(max(heard) > 0, 'overdubbed note plays back on the next pass')
+    check(page.is_disabled('#bpm') and '.' in text('#time'), 'loop locks tempo and shows bar.beat')
+    page.evaluate('midi(0x90, 76, 100)'); time.sleep(0.15); page.evaluate('midi(0x80, 76, 0)'); time.sleep(1.1)
+    page.click('#stop')
+    until(lambda: len(tracks()) == 1 and sorted(notes(tracks()[0])) == [72, 76], 'loop takes merge into one track, once each')
+    check(max(e['t'] for e in tracks()[0]['events']) < 1.0, 'loop track is one bar long')
+    until(lambda: voices() == 0, 'loop stops cleanly')
+    page.click('#loop'); page.fill('#bpm', '120')
+
+    # piano roll: add, quantize, undo, save
+    page.click('#tab-tracks'); page.click('.track button:text-is("Edit")')
+    before = len(notes(tracks()[0]))
+    box = page.locator('#editor canvas').bounding_box()
+    page.mouse.click(box['x'] + box['width'] - 60, box['y'] + 40)
+    page.click('#edQuantize'); page.click('#edSave')
+    until(lambda: len(notes(tracks()[0])) == before + 1, 'piano roll adds a note')
+    starts = [e['t'] for e in tracks()[0]['events'] if e['d'][0] & 0xF0 == 0x90]
+    check(all(abs(t / 0.125 - round(t / 0.125)) < 1e-6 for t in starts), 'quantized to 1/16')
+    page.click('#toast button')
+    until(lambda: len(notes(tracks()[0])) == before, 'edit can be undone')
+
+    # export, then import the exported file
+    with page.expect_download() as info:
+        page.click('#saveMidi')
+    mid = Path(profile) / 'song.mid'
+    info.value.save_as(mid)
+    with page.expect_download(timeout=60000) as info:
+        page.click('#saveWav')
+    wav = Path(profile) / 'mix.wav'
+    info.value.save_as(wav)
+    data = wav.read_bytes()
+    check(data[:4] == b'RIFF' and int.from_bytes(data[4:8], 'little') == len(data) - 8 and any(data[44:]), f'WAV streamed via OPFS, {len(data)} bytes')
+    page.evaluate("""() => { window.showSaveFilePicker = async () => {
+        const root = await navigator.storage.getDirectory(); window.picked = await root.getFileHandle('chosen.wav', {create: true}); return window.picked; }; }""")
+    page.click('#saveWav')
+    until(lambda: page.evaluate("async () => window.picked ? (await window.picked.getFile()).size : 0") == len(data), 'WAV streamed into a chosen file', 60)
+    page.set_input_files('#midiFile', mid)
+    until(lambda: len(tracks()) == 1 and len(notes(tracks()[0])) == before, 'MIDI file imports')
+    page.click('#play'); until(lambda: voices() > 0, 'imported file plays'); page.click('#stop')
+
+    # last SoundFont comes back
+    page.click('#tab-setup')
+    font = Path(profile) / 'My Font.sf2'
+    font.write_bytes(next((ROOT / 'soundfonts').glob('*.sf2')).read_bytes().replace(b'EMU Demo', b'My  Font'))
+    page.set_input_files('#file', font)
+    until(lambda: 'My  Font' in text('#fontBtn'), 'own font loads')
+    time.sleep(0.5); page.reload()
+    until(lambda: 'My  Font' in text('#fontBtn'), 'own font restored after reload')
+
+    # phone layout
+    for width, height in [(390, 844), (360, 780), (844, 390)]:
+        page.set_viewport_size({'width': width, 'height': height}); time.sleep(0.4)
+        check(page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'no sideways scroll at {width}x{height}')
+        if os.environ.get('SHOTS'):
+            page.screenshot(path=f"{os.environ['SHOTS']}/play{width}.png")
+    page.set_viewport_size({'width': 390, 'height': 844})
+    page.click('#tab-tracks')
+    if os.environ.get('SHOTS'):
+        page.screenshot(path=f"{os.environ['SHOTS']}/tracks.png")
+    page.click('.track button:text-is("Edit")'); time.sleep(0.3)
+    if os.environ.get('SHOTS'):
+        page.screenshot(path=f"{os.environ['SHOTS']}/editor.png")
+    page.click('#edCancel')
+
+    # offline: everything needed must come from the caches
+    page.evaluate('navigator.serviceWorker.ready.then(() => true)')
+    ctx.set_offline(True)
+    page.reload()
+    until(lambda: 'My  Font' in text('#fontBtn'), 'starts offline')
+    page.click('#tab-tracks')
+    with page.expect_download(timeout=60000):
+        page.click('#saveWav')
+    check(True, 'WAV export works offline')
+    ctx.set_offline(False)
+    check(not errors, f'no page errors {errors}')
+    ctx.close()
+
+
+def default_font(p):
+    """The real start-up: demo first, then FluidR3 in the background."""
+    browser = p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+    page = browser.new_page()
+    page.goto(URL)
+    until(lambda: '189' in page.text_content('#fontBtn'), 'FluidR3 GM loads by default', 90)
+    browser.close()
+
+
+server = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--bind', '127.0.0.1', '--directory', str(ROOT)],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    time.sleep(1)
+    with sync_playwright() as playwright, tempfile.TemporaryDirectory() as profile:
+        run(playwright, profile)
+        default_font(playwright)
+finally:
+    server.terminate()
+print(f'{len(failures)} failure(s)')
+sys.exit(1 if failures else 0)
