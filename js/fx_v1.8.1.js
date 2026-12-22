@@ -1,4 +1,4 @@
-// fx_v1.8.0.js - master effects, shared by live playback and WAV export. Pure DSP.
+// fx_v1.8.1.js - master effects, shared by live playback and WAV export. Pure DSP.
 // Order: drive -> lo-fi -> 3-band EQ -> compressor -> stereo width -> ping-pong delay.
 
 /** name -> [min, max, neutral] */
@@ -45,9 +45,17 @@ export function sanitizeInsert(raw) {
   };
 }
 
+// FIX 1.8.1: at slow tempos the delay was clamped to 1.9 s, which is off the beat.
+// Halving keeps it in time with the music.
+export function delaySeconds(division, bpm) {
+  let t = (60 / bpm) * (DELAY_DIVISIONS[division] ?? DELAY_DIVISIONS['1/8.']);
+  while (t > 1.9) t /= 2;
+  return t;
+}
+
 /** Engine settings for an insert; the delay time follows the tempo. */
 export const insertParams = (insert, bpm = 120) => (insert
-  ? sanitizeFx({ ...insert.values, time: (60 / bpm) * DELAY_DIVISIONS[insert.division] })
+  ? sanitizeFx({ ...insert.values, time: delaySeconds(insert.division, bpm) })
   : null);
 
 /** RBJ cookbook coefficients for a low shelf, peak or high shelf. */

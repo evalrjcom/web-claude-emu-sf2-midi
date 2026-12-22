@@ -1,5 +1,5 @@
-// chord_v1.8.0.js - chord naming (root, quality, inversion, degree) and the chord track. Pure.
-import { toNotes } from './edit_v1.8.0.js';
+// chord_v1.8.1.js - chord naming (root, quality, inversion, degree) and the chord track. Pure.
+import { toNotes } from './edit_v1.8.1.js';
 
 const MIXED = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const SHARPS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -87,7 +87,11 @@ export function soundingNotes(events) {
   if (down !== null) spans.push([down, Infinity]);
   const end = events.length ? events[events.length - 1].t : 0;
   return notes.map((n) => {
-    const span = spans.find(([a, b]) => n.off > a && n.off < b);
+    // FIX 1.8.1: a linear search per note was slow on long pedalled takes. Spans are
+    // in time order, so find the last one that starts before the release.
+    let lo = 0, hi = spans.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (spans[mid][0] < n.off) lo = mid + 1; else hi = mid; }
+    const span = lo && n.off < spans[lo - 1][1] ? spans[lo - 1] : null;
     return span ? { ...n, off: Math.min(span[1], Math.max(end, n.off)) } : n;
   });
 }

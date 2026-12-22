@@ -1,5 +1,5 @@
-// scale_v1.8.0.js - scale lock: fold every played note into the chosen key. Pure.
-import { chordNotes } from './arp_v1.8.0.js';
+// scale_v1.8.1.js - scale lock: fold every played note into the chosen key. Pure.
+import { chordNotes } from './arp_v1.8.1.js';
 
 export const SCALES = Object.freeze({
   off: null,

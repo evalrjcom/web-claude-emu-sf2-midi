@@ -1,8 +1,8 @@
-// song_v1.8.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.8.1.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
-import { sanitizeInsert, insertParams } from './fx_v1.8.0.js';
-import { validSource } from './chips_v1.8.0.js';
+import { sanitizeInsert, insertParams } from './fx_v1.8.1.js';
+import { validSource } from './chips_v1.8.1.js';
 
 export const PPQ = 480;
 export const MAX_EVENTS = 200000; // per track

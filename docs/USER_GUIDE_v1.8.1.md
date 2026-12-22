@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.8.0
+# Web EMU SF2 MIDI - User Guide v1.8.1
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -109,7 +109,7 @@ Pick a preset (Warm, Punch, Wide, Space echo, Lo-fi, Overdrive) or move the slid
 - **Bass, Mid, Treble** are a three-band equalizer.
 - **Compressor** evens out loud and quiet notes.
 - **Stereo width** goes from mono (0%) to wide (200%).
-- **Delay** is a left/right echo timed to the tempo; **Delay repeats** sets how long it lasts.
+- **Delay** is a left/right echo timed to the tempo (at very slow tempos the time is halved to stay on the beat); **Delay repeats** sets how long it lasts.
 
 **Off** restores the unprocessed sound. Part and track effects run before the master effects; the shared reverb and chorus are not affected by them. All effects are saved on your device and included in WAV export. MIDI files cannot store them.
 

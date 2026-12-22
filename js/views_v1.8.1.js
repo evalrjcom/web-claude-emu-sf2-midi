@@ -1,4 +1,4 @@
-// views_v1.8.0.js - preset browser, track timeline and toasts. Text is set with
+// views_v1.8.1.js - preset browser, track timeline and toasts. Text is set with
 // textContent only: preset and track names come from untrusted files.
 const FAMILIES = ['Piano', 'Chromatic', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
   'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth FX', 'Ethnic', 'Percussive', 'Effects'];

@@ -1,4 +1,4 @@
-// store_v1.8.0.js - tiny IndexedDB key/value store for takes and the last SoundFont.
+// store_v1.8.1.js - tiny IndexedDB key/value store for takes and the last SoundFont.
 // Every call settles: a blocked or broken database must not stall the app.
 const DB = 'web-emu-sf2-midi';
 const STORE = 'kv';

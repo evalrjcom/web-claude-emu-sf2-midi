@@ -1,33 +1,33 @@
-// sw_v1.8.0.js - offline support. The app shell and demo font are cached on install;
-// the large FluidR3 parts are cached by the app itself (see download_v1.8.0.js).
-const CACHE = 'web-emu-sf2-midi:shell-v1.8.0';
+// sw_v1.8.1.js - offline support. The app shell and demo font are cached on install;
+// the large FluidR3 parts are cached by the app itself (see download_v1.8.1.js).
+const CACHE = 'web-emu-sf2-midi:shell-v1.8.1';
 const PREFIX = 'web-emu-sf2-midi:shell-';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
-  'css/style_v1.8.0.css',
-  'js/app_v1.8.0.js',
-  'js/arp_v1.8.0.js',
-  'js/chips_v1.8.0.js',
-  'js/chord_v1.8.0.js',
-  'js/fx_v1.8.0.js',
-  'js/scale_v1.8.0.js',
-  'js/gm_v1.8.0.js',
-  'js/download_v1.8.0.js',
-  'js/edit_v1.8.0.js',
-  'js/editor_v1.8.0.js',
-  'js/keyboard_v1.8.0.js',
-  'js/midi_v1.8.0.js',
-  'js/parts_v1.8.0.js',
-  'js/render-worker_v1.8.0.js',
-  'js/render_v1.8.0.js',
-  'js/sf2_v1.8.0.js',
-  'js/song_v1.8.0.js',
-  'js/store_v1.8.0.js',
-  'js/synth_v1.8.0.js',
-  'js/views_v1.8.0.js',
-  'js/worklet_v1.8.0.js',
+  'css/style_v1.8.1.css',
+  'js/app_v1.8.1.js',
+  'js/arp_v1.8.1.js',
+  'js/chips_v1.8.1.js',
+  'js/chord_v1.8.1.js',
+  'js/fx_v1.8.1.js',
+  'js/scale_v1.8.1.js',
+  'js/gm_v1.8.1.js',
+  'js/download_v1.8.1.js',
+  'js/edit_v1.8.1.js',
+  'js/editor_v1.8.1.js',
+  'js/keyboard_v1.8.1.js',
+  'js/midi_v1.8.1.js',
+  'js/parts_v1.8.1.js',
+  'js/render-worker_v1.8.1.js',
+  'js/render_v1.8.1.js',
+  'js/sf2_v1.8.1.js',
+  'js/song_v1.8.1.js',
+  'js/store_v1.8.1.js',
+  'js/synth_v1.8.1.js',
+  'js/views_v1.8.1.js',
+  'js/worklet_v1.8.1.js',
   'fonts/chakra-petch-latin-400-normal.woff2',
   'fonts/chakra-petch-latin-600-normal.woff2',
   'fonts/chakra-petch-latin-700-normal.woff2',
@@ -35,7 +35,7 @@ const SHELL = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'soundfonts/index.json',
-  'soundfonts/emu_demo_v1.8.0.sf2',
+  'soundfonts/emu_demo_v1.8.1.sf2',
 ];
 
 self.addEventListener('install', (event) => {

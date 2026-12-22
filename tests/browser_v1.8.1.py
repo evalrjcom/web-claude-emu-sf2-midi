@@ -1,4 +1,4 @@
-"""browser_v1.8.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.8.0.py
+"""browser_v1.8.1.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.8.1.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -282,6 +282,34 @@ def run(p, profile):
     page.click('#tab-fx'); page.select_option('#fxTarget', 'part0'); check(page.input_value('#fxPreset') == 'Space echo', 'part effect restored')
     page.select_option('#fxTarget', 'track0'); check(page.input_value('#fxPreset') == 'Lo-fi', 'track effect restored')
     page.select_option('#fxPreset', 'Off'); page.select_option('#fxTarget', 'part0'); page.select_option('#fxPreset', 'Off'); page.click('#tab-play')
+
+    # 1.8.1 regressions
+    def take(*ns, seconds=1.0):
+        page.click('#record'); time.sleep(0.2)
+        for n in ns: page.evaluate(f'midi(0x90, {n}, 90)')
+        time.sleep(seconds)
+        for n in ns: page.evaluate(f'midi(0x80, {n}, 0)')
+        page.click('#stop'); time.sleep(0.4)
+    page.click('#midi'); page.click('#tab-tracks'); page.click('#clear'); take(60); take(64); take(67)
+    page.click('#loop'); page.click('#play'); time.sleep(0.3); page.click('#tab-play'); page.click('#tab-tracks'); time.sleep(2.0)
+    seen = []
+    for _ in range(25): seen.append(head()); time.sleep(0.1)
+    check(max(seen) > 75, 'the head spans the loop after a tab switch')
+    page.click('#stop'); page.click('#loop')
+    page.click('#tab-fx'); page.select_option('#fxTarget', 'track1')
+    page.click('#tab-tracks'); page.locator('#tracks li').nth(0).locator('button', has_text='Delete').click()
+    page.click('#tab-fx')
+    page.evaluate("""() => { window.writes = 0; const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...a) { window.writes++; return put.apply(this, a); };
+        const s = document.querySelector('#fx-crush'); for (let i = 1; i <= 20; i++) { s.value = i / 40; s.dispatchEvent(new Event('input')); } }""")
+    time.sleep(1)
+    check(page.evaluate('window.writes') == 1, 'a slider drag is written once')
+    check([notes(t) for t in tracks() if t.get('fx')] == [[64]], 'effects stay on the chosen take after a delete')
+    page.click('#tab-play'); page.locator('.part.upper button', has_text='Pedal').click()
+    page.evaluate('midi(0xb0, 64, 127); midi(0x90, 60, 90); midi(0x90, 64, 90); midi(0x90, 67, 90)')
+    page.evaluate('midi(0x80, 60, 0); midi(0x80, 64, 0); midi(0x80, 67, 0)')
+    check(text('#chordName') == '', 'a part with Pedal off is not held by the pedal')
+    page.evaluate('midi(0xb0, 64, 0)'); page.locator('.part.upper button', has_text='Pedal').click()
 
     # a failed read of saved takes must not overwrite them or delete their fonts
     stored = lambda: page.evaluate("""() => new Promise((ok) => { indexedDB.open('web-emu-sf2-midi').onsuccess = (e) => {

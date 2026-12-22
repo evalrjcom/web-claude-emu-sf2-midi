@@ -1,23 +1,22 @@
-// app_v1.8.0.js - controller: audio engine, SoundFont loading, input routing
+// app_v1.8.1.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v1.8.0.js';
-import { analyzeChord, chordTimeline, chordChart, romanNumeral, pitchNames } from './chord_v1.8.0.js';
-import { SCALE_NAMES, inScale, lockedNotes, spellingFor } from './scale_v1.8.0.js';
-import { FX_LIMITS, FX_PRESETS, DELAY_DIVISIONS, sanitizeFx, sanitizeInsert, insertParams } from './fx_v1.8.0.js';
-import { toNotes } from './edit_v1.8.0.js';
-import { parseSF2, findPreset } from './sf2_v1.8.0.js';
-import { allocChannel, toEngineEvents, seekEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.8.0.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.8.0.js';
-import { Piano, noteName } from './keyboard_v1.8.0.js';
-import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.8.0.js';
-import { dbGet, dbSet, dbDelete } from './store_v1.8.0.js';
-import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.8.0.js';
-import { foldLoop, clipToLoop } from './edit_v1.8.0.js';
-import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.8.0.js';
-import { RollEditor } from './editor_v1.8.0.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.8.0.js';
+import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v1.8.1.js';
+import { analyzeChord, chordTimeline, chordChart, romanNumeral, pitchNames, soundingNotes } from './chord_v1.8.1.js';
+import { SCALE_NAMES, inScale, lockedNotes, spellingFor } from './scale_v1.8.1.js';
+import { FX_LIMITS, FX_PRESETS, DELAY_DIVISIONS, sanitizeFx, sanitizeInsert, insertParams, delaySeconds } from './fx_v1.8.1.js';
+import { parseSF2, findPreset } from './sf2_v1.8.1.js';
+import { allocChannel, toEngineEvents, seekEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.8.1.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.8.1.js';
+import { Piano, noteName } from './keyboard_v1.8.1.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.8.1.js';
+import { dbGet, dbSet, dbDelete } from './store_v1.8.1.js';
+import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.8.1.js';
+import { foldLoop, clipToLoop } from './edit_v1.8.1.js';
+import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.8.1.js';
+import { RollEditor } from './editor_v1.8.1.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.8.1.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
@@ -61,7 +60,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.8.0.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v1.8.1.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -88,7 +87,7 @@ const sendConfig = () => post({ type: 'config', gain: Number($('gain').value), r
 // ---- Master effects ---------------------------------------------------------
 const FX_KEY = 'web-emu-sf2-midi:fx';
 const masterFx = { values: sanitizeFx(null), division: '1/8.', preset: 'Off' };
-const fxSettings = () => sanitizeFx({ ...masterFx.values, time: (60 / bpm()) * DELAY_DIVISIONS[masterFx.division] });
+const fxSettings = () => sanitizeFx({ ...masterFx.values, time: delaySeconds(masterFx.division, bpm()) });
 
 /** 'master', 'part0', 'part1' or 'track<n>': what the sliders are editing. */
 function targetSettings() {
@@ -110,11 +109,16 @@ function showTarget() {
   $('fxPreset').value = settings ? settings.preset : 'Off';
 }
 
+let targetTracks = []; // the tracks behind the current 'track<n>' options
+
 /** List the targets that exist now; keeps the selection when it still does. */
 function refreshTargets() {
   const select = $('fxTarget');
   if (!select.options.length && !$('fxDivision').options.length) return; // not wired yet
-  const wanted = select.value;
+  // FIX 1.8.1: after a delete, "Track 2" meant another take and was edited silently.
+  const picked = select.value.startsWith('track') ? targetTracks[Number(select.value.slice(5))] : null;
+  const wanted = picked ? `track${state.tracks.indexOf(picked)}` : select.value;
+  targetTracks = [...state.tracks];
   const dual = state.setup.mode !== 'single';
   const options = [new Option('Master (everything)', 'master'), new Option(dual ? 'Upper part' : 'Keyboard part', 'part0')];
   if (dual) options.push(new Option('Lower part', 'part1'));
@@ -158,7 +162,7 @@ function saveFx() {
   if (!track) return;
   // Drum tracks share channel 10, so they share one set of effects.
   for (const other of state.tracks) if (other === track || (track.channel === 9 && other.channel === 9)) other.fx = insert;
-  storeTracks();
+  storeTracksSoon(); // FIX 1.8.1: dragging a slider rewrote every take on each step
   if (state.playing) post({ type: 'fx', channel: track.channel, fx: params });
 }
 
@@ -189,9 +193,9 @@ function wireFx() {
 }
 
 // ---- Chord display ----------------------------------------------------------
-const latched = new Set(); // notes the sustain pedal is still holding
+const latched = new Map(); // 'channel:note' -> {channel, note} the sustain pedal still holds
 function updateChord() {
-  const notes = [...latched, ...state.sounding];
+  const notes = [...Array.from(latched.values(), (s) => s.note), ...state.sounding];
   for (const [key, entry] of held) {
     for (const s of entry.sounding) if (s.channel !== 9) notes.push(s.note);
     for (const part of entry.arps) if (state.setup.parts[part].bank !== 128) for (const n of arps[part].held.get(key) ?? []) notes.push(n.note);
@@ -228,11 +232,24 @@ function renderChordTrack() {
     return li;
   });
   $('chordBars').replaceChildren(...cells);
+  markedBar = -1;
 }
+
+let markedBar = -1;
 
 function markBar(t) {
   const now = state.playing || state.cursor > 0 ? Math.floor(t / (240 / bpm()) + 1e-6) : -1;
-  [...$('chordBars').children].forEach((li, i) => li.firstChild.classList.toggle('now', i === now));
+  if (now === markedBar) return; // FIX 1.8.1: every cell was updated on every frame
+  const list = $('chordBars');
+  list.children[markedBar]?.firstChild.classList.remove('now');
+  markedBar = now;
+  const cell = list.children[now]?.firstChild;
+  if (!cell) return;
+  cell.classList.add('now');
+  // Scroll the chord list only (not the page) so that the current bar can be seen.
+  const box = list.getBoundingClientRect(), at = cell.getBoundingClientRect();
+  if (at.top < box.top) list.scrollTop -= box.top - at.top;
+  else if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
 }
 
 async function copyChart() {
@@ -247,6 +264,7 @@ async function copyChart() {
 
 // ---- Scale lock -------------------------------------------------------------
 function paintScale() {
+  if (!$('keyRoot').options.length) return; // not wired yet
   const { key, scale } = state.setup;
   const spelling = spellingFor(key, scale);
   pitchNames(spelling).forEach((name, i) => { $('keyRoot').options[i].text = name; });
@@ -502,8 +520,12 @@ function applyParts() {
   // FIX: a channel that stops following the pedal (mode change, swap) must be released,
   // or notes sustained on it ring forever.
   const pedalled = activeParts(state.setup).filter((i) => state.setup.parts[i].pedal).map((i) => channels[i]);
-  for (const c of state.pedalled) if (!pedalled.includes(c)) send(c, [0xb0, 64, 0]);
+  for (const c of state.pedalled) if (!pedalled.includes(c)) {
+    send(c, [0xb0, 64, 0]);
+    for (const [id, s] of latched) if (s.channel === c) latched.delete(id);
+  }
   state.pedalled = pedalled;
+  updateChord();
   for (const i of activeParts(state.setup)) {
     const preset = presetOf(i);
     post({ type: 'preset', channel: channels[i], bank: preset.bank, program: preset.program, source: own(state.setup.parts[i].source), fx: insertParams(state.setup.parts[i].fx, bpm()) });
@@ -678,6 +700,7 @@ function renderParts() {
   $('swap').hidden = mode === 'single';
   $('splitName').textContent = noteName(split);
   $('splitLearn').setAttribute('aria-pressed', String(state.learning));
+  paintScale(); // FIX 1.8.1: keys stayed dimmed after switching a part to a drum kit
   $('parts').replaceChildren(...(state.hasFont ? activeParts(state.setup).map((i) => withFxButton(buildPart(i), i)) : [el('p', 'hint', 'Load a SoundFont in Setup to choose sounds.')]));
 }
 
@@ -918,7 +941,8 @@ function noteOff(key, source, timeStamp = performance.now()) {
   const entry = held.get(key);
   if (!entry?.sources.delete(source) || entry.sources.size) return;
   held.delete(key);
-  if (state.sustain) for (const s of entry.sounding) if (s.channel !== 9) latched.add(s.note);
+  // FIX 1.8.1: parts with Pedal off were still shown as held.
+  if (state.sustain) for (const s of entry.sounding) if (s.channel !== 9 && state.pedalled.includes(s.channel)) latched.set(`${s.channel}:${s.note}`, s);
   for (const part of entry.arps) arps[part].held.delete(key);
   for (const { channel, note } of entry.sounding) {
     const id = `${channel}:${note}`;
@@ -1282,7 +1306,8 @@ async function startTransport(withRecord) {
   state.playing = true;
   // Sorted melodic notes for the chord display.
   state.playNotes = audible.filter((t) => t.channel !== 9)
-    .flatMap((t) => toNotes(t.events).notes).filter((n) => !state.loop || n.on < state.loop).sort((a, b) => a.on - b.on);
+    .flatMap((t) => soundingNotes(t.events)) // FIX 1.8.1: include the recorded pedal
+   .filter((n) => !state.loop || n.on < state.loop).sort((a, b) => a.on - b.on);
   state.noteAt = 0; state.lastT = 0; state.active = []; state.sounding = [];
   state.songLength = state.loop || Math.max(8, ...state.tracks.map(trackDuration));
   state.loopDirty = false;
@@ -1301,6 +1326,7 @@ function stopTransport() {
   clearInterval(timer);
   cancelAnimationFrame(frame);
   const takes = state.takes;
+  const replacedFx = new Map(); // for Undo
   let saved = [];
   if (takes) {
     // Close notes and the pedal that are still down, so a saved track never hangs.
@@ -1312,6 +1338,12 @@ function stopTransport() {
       ...take,
       events: state.loop ? foldLoop(take.events, state.loop, take.channel) : take.events.sort((a, b) => a.t - b.t),
     }));
+    // FIX 1.8.1: drum takes could end up with different effects on their one shared
+    // channel, and the WAV export then used whichever came last.
+    const drum = saved.find((t) => t.channel === 9);
+    if (drum) {
+      for (const t of state.tracks) if (t.channel === 9) { replacedFx.set(t, t.fx); t.fx = drum.fx; }
+    }
     state.tracks.push(...saved);
   }
   if (!state.playing && !takes) return;
@@ -1333,12 +1365,27 @@ function stopTransport() {
   if (!saved.length) return status('Nothing was played, so no track was saved');
   status(`Saved ${saved.length === 1 ? '1 track' : `${saved.length} tracks`}`, {
     label: 'Undo',
-    action: () => { stopTransport(); state.tracks = state.tracks.filter((t) => !saved.includes(t)); tracksChanged(); },
+    action: () => {
+      stopTransport();
+      for (const [track, fx] of replacedFx) track.fx = fx;
+      state.tracks = state.tracks.filter((t) => !saved.includes(t));
+      tracksChanged();
+    },
   });
 }
 
 // ---- Track list -------------------------------------------------------------
+let storeTimer = 0;
+function storeTracksSoon() {
+  clearTimeout(storeTimer);
+  storeTimer = setTimeout(storeTracks, 300);
+}
+/** Write a delayed change now, before the page goes away. */
+const flushTracks = () => { if (storeTimer) storeTracks(); };
+
 function storeTracks() {
+  clearTimeout(storeTimer);
+  storeTimer = 0;
   // FIX: after a failed read, writing would replace takes we never saw.
   if (state.restoreFailed) return status('New takes are not being saved. Save a MIDI file, then reload.', { error: true });
   dbSet('tracks', state.tracks)
@@ -1390,7 +1437,9 @@ function removeTracks(removed) {
 }
 
 function renderTracks() {
-  state.songLength = Math.max(8, ...state.tracks.map(trackDuration));
+  // FIX 1.8.1: opening the Tracks tab during a loop or a take reset the timeline length,
+  // so the playback head ran at the wrong speed.
+  if (!state.playing && !recording()) state.songLength = Math.max(8, ...state.tracks.map(trackDuration));
   $('tracks').replaceChildren(...state.tracks.map((track) => {
     const li = el('li', `track${track.muted ? ' muted' : ''}`);
     const info = el('div');
@@ -1489,6 +1538,10 @@ async function saveWav(tracks, stem) {
       if (err.name === 'AbortError') { state.rendering = false; return; }
     }
   }
+  // FIX 1.8.1: a failed export left an empty file behind. Only an empty file is removed.
+  const discard = async () => {
+    try { if (handle && (await handle.getFile()).size === 0) await handle.remove?.(); } catch { /* best effort */ }
+  };
   const fonts = [];
   try {
     for (const key of new Set(tracks.map((t) => own(t.source)))) {
@@ -1498,12 +1551,13 @@ async function saveWav(tracks, stem) {
     }
   } catch (err) {
     state.rendering = false;
+    discard();
     return fail(`WAV not saved: a take's SoundFont could not be loaded (${err.message})`);
   }
-  const worker = new Worker(new URL('./render-worker_v1.8.0.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./render-worker_v1.8.1.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
-  const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; status(message, { error }); };
+  const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; if (error) discard(); status(message, { error }); };
   worker.onmessage = ({ data }) => {
     if (data.progress !== undefined) bar.value = data.progress;
     else if (data.done) {
@@ -1608,6 +1662,8 @@ function wire() {
   $('bpm').addEventListener('change', () => { sendConfig(); applyParts(); drawTracks(); renderChordTrack(); }); // delay time and bar lines
   wireFx();
   wireScale();
+  addEventListener('pagehide', flushTracks);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushTracks(); });
   // Effect labels on the cards and tracks are refreshed when their tab is opened.
   $('tab-tracks').addEventListener('click', renderTracks);
   $('tab-play').addEventListener('click', renderParts);
@@ -1654,7 +1710,7 @@ async function main() {
   if (state.restoreFailed) fail('Saved takes could not be read. Reload to try again.');
   state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
   await loadManifest();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.8.0.js').catch(() => {}); // offline use is optional
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.8.1.js').catch(() => {}); // offline use is optional
   if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 
