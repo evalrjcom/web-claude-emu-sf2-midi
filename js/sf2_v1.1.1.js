@@ -1,4 +1,4 @@
-// sf2_v1.1.0.js - SoundFont 2.04 parser (no dependencies).
+// sf2_v1.1.1.js - SoundFont 2.04 parser (no dependencies).
 // Input is untrusted: every chunk size and table index is bounds-checked, and
 // sample data is kept as a view over the input buffer (no float copy).
 
@@ -168,10 +168,12 @@ export function parseSF2(buffer) {
     const z = readZones(pdta.phdr, 38, 24, pdta.pbag, pdta.pgen, pdta.pmod, i, GEN.instrument);
     presets.push({ name: readName(dv, o, 20), program: u16(o + 20), bank: u16(o + 22), global: z.global, zones: z.zones });
   }
-  if (presets.length === 0) throw new SF2Error('SoundFont has no presets');
-  presets.sort((a, b) => a.bank - b.bank || a.program - b.program);
+  // FIX: drop presets outside the MIDI range; tracks using them were lost on reload.
+  const usable = presets.filter((p) => p.bank <= 128 && p.program <= 127);
+  if (usable.length === 0) throw new SF2Error('SoundFont has no presets');
+  usable.sort((a, b) => a.bank - b.bank || a.program - b.program);
 
-  return { name, smpl, samples, instruments, presets };
+  return { name, smpl, samples, instruments, presets: usable };
 }
 
 /** Exact bank/program, then GM-style fallbacks. */

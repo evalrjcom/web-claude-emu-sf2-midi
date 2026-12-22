@@ -1,7 +1,7 @@
-// worklet_v1.1.0.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.1.1.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { parseSF2 } from './sf2_v1.1.0.js';
-import { Synth, Sequencer } from './synth_v1.1.0.js';
+import { parseSF2 } from './sf2_v1.1.1.js';
+import { Synth, Sequencer } from './synth_v1.1.1.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {
@@ -26,6 +26,7 @@ class SF2Processor extends AudioWorkletProcessor {
       } else if (m.type === 'play') {
         this.stop();
         this.channels = m.channels;
+        this.playId = m.id;
         const start = Math.max(0, Math.round((m.startAt - currentTime) * sampleRate));
         this.seq.load(m.events, start);
         this.playing = true;
@@ -57,7 +58,8 @@ class SF2Processor extends AudioWorkletProcessor {
     this.seq.render(L, R);
     if (this.playing && !this.seq.pending) {
       this.playing = false;
-      this.port.postMessage({ type: 'ended' });
+      // FIX: tag with the play id so a late message cannot stop the next playback.
+      this.port.postMessage({ type: 'ended', id: this.playId });
     }
     for (let i = 0; i < L.length; i++) {
       const a = Math.abs(L[i]), b = Math.abs(R[i]);

@@ -1,7 +1,7 @@
-// synth_v1.1.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.1.1.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.1.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.1.1.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished
@@ -441,7 +441,8 @@ export class Synth {
   noteOn(ch, note, vel) {
     if (!this.font) return;
     const preset = findPreset(this.font, ch.bank, ch.program);
-    const regions = regionsFor(this.font, preset, note, vel);
+    // FIX: cap layers per note; a crafted font could otherwise request thousands.
+    const regions = regionsFor(this.font, preset, note, vel).slice(0, 64);
     this.noteCounter++;
     for (const v of this.voices) {
       if (v.ch !== ch) continue;
@@ -460,12 +461,15 @@ export class Synth {
   }
 
   /** Drop the least audible voice: released ones first, then the quietest/oldest. */
+  // FIX: a voice not yet rendered has level 0 and was stolen first, so new chord
+  // notes (and layered regions) cancelled each other at full polyphony.
   steal() {
     let victim = 0;
     let best = Infinity;
     for (let i = 0; i < this.voices.length; i++) {
       const v = this.voices[i];
-      const score = (v.released ? 0 : 2) + v.volEnv.level + v.order * 1e-9;
+      const level = v.first ? 1 : v.volEnv.level;
+      const score = (v.order === this.noteCounter ? 10 : 0) + (v.released ? 0 : 2) + level + v.order * 1e-9;
       if (score < best) { best = score; victim = i; }
     }
     this.voices.splice(victim, 1);
@@ -482,7 +486,8 @@ export class Synth {
 
   control(ch, cc, value) {
     if (cc === 120) { for (const v of this.voices) if (v.ch === ch) v.kill(this.sr); return; }
-    if (cc === 123) { for (const v of this.voices) if (v.ch === ch) this.noteOff(ch, v.note); return; }
+    // FIX: CC124-127 (omni/mono/poly) must also release all notes.
+    if (cc >= 123) { for (const v of this.voices) if (v.ch === ch) this.noteOff(ch, v.note); return; }
     if (cc === 121) {
       ch.resetControllers();
       for (const v of this.voices) if (v.ch === ch && v.sustained) v.release();
@@ -490,6 +495,8 @@ export class Synth {
       return;
     }
     ch.cc[cc] = value;
+    // FIX: selecting an NRPN deselects the RPN, or its data entry changed the bend range.
+    if (cc === 98 || cc === 99) { ch.cc[100] = 127; ch.cc[101] = 127; }
     if (cc === 0 && ch.index !== DRUM_CH) ch.bank = value;
     else if (cc === 6 && ch.cc[101] === 0 && ch.cc[100] === 0) ch.bendRange = value; // RPN 0
     else if (cc === 64 && value < 64) for (const v of this.voices) if (v.ch === ch && v.sustained) v.release();

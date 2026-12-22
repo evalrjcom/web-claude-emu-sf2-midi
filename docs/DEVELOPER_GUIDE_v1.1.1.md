@@ -1,20 +1,20 @@
-# Web EMU SF2 MIDI - Developer Guide v1.1.0
+# Web EMU SF2 MIDI - Developer Guide v1.1.1
 
 ## Layout
 | File | Role |
 |---|---|
-| `js/sf2_v1.1.0.js` | SF2 parser and zone/region resolution |
-| `js/synth_v1.1.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
-| `js/worklet_v1.1.0.js` | Real-time AudioWorklet wrapper |
-| `js/render_v1.1.0.js`, `render-worker_v1.1.0.js` | Offline WAV bounce in a Worker |
-| `js/song_v1.1.0.js` | Track model, MIDI writer, WAV encoder |
-| `js/app_v1.1.0.js` | Controller: audio, loading, input routing, recording, export |
-| `js/parts_v1.1.0.js` | Single/layer/split routing and channel assignment (pure) |
-| `js/keyboard_v1.1.0.js` | On-screen piano |
-| `js/views_v1.1.0.js` | Preset browser, track piano roll, toasts |
+| `js/sf2_v1.1.1.js` | SF2 parser and zone/region resolution |
+| `js/synth_v1.1.1.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
+| `js/worklet_v1.1.1.js` | Real-time AudioWorklet wrapper |
+| `js/render_v1.1.1.js`, `render-worker_v1.1.1.js` | Offline WAV bounce in a Worker |
+| `js/song_v1.1.1.js` | Track model, MIDI writer, WAV encoder |
+| `js/app_v1.1.1.js` | Controller: audio, loading, input routing, recording, export |
+| `js/parts_v1.1.1.js` | Single/layer/split routing and channel assignment (pure) |
+| `js/keyboard_v1.1.1.js` | On-screen piano |
+| `js/views_v1.1.1.js` | Preset browser, track piano roll, toasts |
 | `fonts/` | Self-hosted Chakra Petch and Share Tech Mono (SIL OFL 1.1, licences alongside) |
-| `tools/make_demo_sf2_v1.1.0.mjs` | Regenerates the demo SoundFont |
-| `tests/test_v1.1.0.mjs` | Node tests |
+| `tools/make_demo_sf2_v1.1.1.mjs` | Regenerates the demo SoundFont |
+| `tests/test_v1.1.1.mjs` | Node tests |
 
 Live playback and export share `Synth`, so they sound the same (apart from sample rate).
 

@@ -1,15 +1,15 @@
-// test_v1.1.0.mjs - run: node --test tests/test_v1.1.0.mjs
+// test_v1.1.1.mjs - run: node --test tests/test_v1.1.1.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.1.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.1.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.1.0.js';
-import { renderWav } from '../js/render_v1.1.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup } from '../js/parts_v1.1.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.1.1.js';
+import { Synth, Sequencer } from '../js/synth_v1.1.1.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.1.1.js';
+import { renderWav } from '../js/render_v1.1.1.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.1.1.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.1.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.1.1.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -122,10 +122,13 @@ test('WAV render: header sizes match and audio is present in every depth', () =>
     const parts = renderWav(load(), takes, { sampleRate: SR, bits });
     const size = parts.reduce((n, p) => n + p.length, 0);
     const h = new DataView(parts[0].buffer);
-    assert.equal(h.getUint32(40, true), size - 44);
+    const head = parts[0].length;
+    assert.equal(head, bits === 32 ? 58 : 44);
+    assert.equal(h.getUint32(head - 4, true), size - head);
+    assert.equal(h.getUint32(4, true), size - 8);
     assert.equal(h.getUint16(34, true), bits);
     assert.ok(parts[1].some((b) => b !== 0));
-    assert.ok(size < 44 + SR * 2 * (bits / 8) * 20, 'tail terminates');
+    assert.ok(size < 58 + SR * 2 * (bits / 8) * 20, 'tail terminates');
   }
   assert.throws(() => wavHeader(2 ** 31, SR, 16), RangeError);
 });
@@ -182,6 +185,44 @@ test('each track starts from a clean mixer', () => {
   assert.deepEqual(setup.filter((e) => e.data).map((e) => e.data[1]), [121, 7, 10, 91, 93]);
 });
 
+test('voice stealing keeps every note of a new chord', () => {
+  const s = synth();
+  s.maxVoices = 4;
+  s.setPreset(0, 0, 16);
+  for (const n of [40, 41, 42, 43]) s.send([0x90, n, 100]);
+  run(s, 0.02);
+  s.send([0x90, 60, 100]);
+  s.send([0x90, 64, 100]);
+  const notes = s.voices.map((v) => v.note);
+  assert.ok(notes.includes(60) && notes.includes(64), notes.join());
+});
+
+test('NRPN leaves bend range alone; mode messages release notes', () => {
+  const s = synth();
+  for (const [cc, v] of [[101, 0], [100, 0], [99, 1], [98, 8], [6, 24]]) s.send([0xb0, cc, v]);
+  assert.equal(s.channels[0].bendRange, 2);
+  s.setPreset(0, 0, 16);
+  s.send([0x90, 60, 100]);
+  s.send([0xb0, 124, 0]);
+  run(s, 0.5);
+  assert.equal(s.activeVoices, 0);
+});
+
+test('bend range survives a replay', () => {
+  const rpn = { msb: 127, lsb: 127 };
+  const seen = bendRangeMessages(12).map(([, cc, v]) => trackRpn(rpn, cc, v)).filter((x) => x !== null);
+  assert.deepEqual(seen, [12]);
+  const s = synth();
+  for (const d of bendRangeMessages(12)) s.send(d);
+  assert.equal(s.channels[0].bendRange, 12);
+});
+
+test('presets outside the MIDI range are dropped', () => {
+  const copy = Uint8Array.from(file);
+  new DataView(copy.buffer).setUint16(Buffer.from(copy).indexOf('phdr') + 8 + 22, 300, true);
+  assert.ok(parseSF2(copy.buffer).presets.every((p) => p.bank <= 128));
+});
+
 test('hostile input is rejected without crashing', () => {
   assert.throws(() => parseSF2(new ArrayBuffer(4)), SF2Error);
   assert.throws(() => parseSF2(load().smpl.buffer.slice(0, 100)), SF2Error);
@@ -214,7 +255,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|html|css|md|json)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.1.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.1.1', `${dir}/${name}: ${m[0]}`);
     }
   }
 });

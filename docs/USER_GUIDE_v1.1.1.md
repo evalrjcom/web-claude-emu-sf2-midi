@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.1.0
+# Web EMU SF2 MIDI - User Guide v1.1.1
 
 ## Load a SoundFont
 | Source | How |
@@ -48,7 +48,7 @@ Only one part can be a drum kit.
    its own track (only parts you actually played are kept).
 2. Change sounds and record again; earlier tracks play while you overdub.
 3. In the **Tracks** tab, **Mute** or **Delete** tracks. Deletes and new takes can be undone from the
-   popup. Up to 15 melodic tracks.
+   popup. Up to 15 melodic tracks and 64 tracks in total.
 
 **Click** turns the metronome on; **Count-in** gives one bar (4 beats) before recording.
 Sounds, mode and octave are locked while recording; the mixer sliders stay live and are recorded.

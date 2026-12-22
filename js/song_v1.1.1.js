@@ -1,9 +1,10 @@
-// song_v1.1.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.1.1.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
 export const PPQ = 480;
 export const MAX_EVENTS = 200000; // per track
 export const MAX_SECONDS = 3600;
+export const MAX_TRACKS = 64; // FIX: one limit for recording and reload; extra drum takes used to vanish
 
 /** Free channel for a new take: drums on 10, melodic takes get their own. -1 if full. */
 export function allocChannel(tracks, bank, reserved = []) {
@@ -38,7 +39,7 @@ export const trackDuration = (t) => (t.events.length ? t.events[t.events.length 
 export function sanitizeTracks(raw) {
   if (!Array.isArray(raw)) return [];
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-  return raw.slice(0, 64).filter((t) => t && int(t.channel, 0, 15) && int(t.bank, 0, 128) && int(t.program, 0, 127) && Array.isArray(t.events))
+  return raw.slice(0, MAX_TRACKS).filter((t) => t && int(t.channel, 0, 15) && int(t.bank, 0, 128) && int(t.program, 0, 127) && Array.isArray(t.events))
     .map((t) => ({
       name: String(t.name ?? 'Track').slice(0, 64),
       channel: t.channel, bank: t.bank, program: t.program,
@@ -106,14 +107,17 @@ export function wavHeader(frames, sampleRate, bits) {
   const float = bits === 32;
   const dataSize = frames * 2 * (bits / 8);
   if (dataSize > 0xffffff00) throw new RangeError('Recording is too long for a WAV file');
-  const h = new DataView(new ArrayBuffer(44));
+  // FIX: non-PCM (float) WAV needs an extended fmt chunk and a fact chunk, or strict tools reject it.
+  const size = float ? 58 : 44;
+  const h = new DataView(new ArrayBuffer(size));
   const str = (o, s) => { for (let i = 0; i < s.length; i++) h.setUint8(o + i, s.charCodeAt(i)); };
-  str(0, 'RIFF'); h.setUint32(4, 36 + dataSize, true); str(8, 'WAVE');
-  str(12, 'fmt '); h.setUint32(16, 16, true);
+  str(0, 'RIFF'); h.setUint32(4, size - 8 + dataSize, true); str(8, 'WAVE');
+  str(12, 'fmt '); h.setUint32(16, float ? 18 : 16, true);
   h.setUint16(20, float ? 3 : 1, true); h.setUint16(22, 2, true);
   h.setUint32(24, sampleRate, true); h.setUint32(28, sampleRate * 2 * (bits / 8), true);
   h.setUint16(32, 2 * (bits / 8), true); h.setUint16(34, bits, true);
-  str(36, 'data'); h.setUint32(40, dataSize, true);
+  if (float) { str(38, 'fact'); h.setUint32(42, 4, true); h.setUint32(46, frames, true); }
+  str(size - 8, 'data'); h.setUint32(size - 4, dataSize, true);
   return new Uint8Array(h.buffer);
 }
 

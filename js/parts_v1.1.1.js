@@ -1,6 +1,6 @@
-// parts_v1.1.0.js - keyboard setup (single / layer / split). Pure functions.
+// parts_v1.1.1.js - keyboard setup (single / layer / split). Pure functions.
 // Part 0 is "Upper" (the only part in single mode), part 1 is "Lower".
-import { allocChannel } from './song_v1.1.0.js';
+import { allocChannel } from './song_v1.1.1.js';
 
 export const MODES = Object.freeze(['single', 'layer', 'split']);
 
@@ -42,6 +42,19 @@ export function liveChannels(tracks, setup, strict = false) {
     out[i] = channel;
   }
   return out;
+}
+
+/** RPN 0 sequence that sets the pitch-bend range, ending with "RPN null". */
+export const bendRangeMessages = (semitones) => [[101, 0], [100, 0], [6, semitones], [101, 127], [100, 127]]
+  .map(([cc, value]) => [0xb0, cc, value]);
+
+/** Follows the controller stream; returns the new bend range when data entry targets RPN 0. */
+export function trackRpn(rpn, cc, value) {
+  if (cc === 101) rpn.msb = value;
+  else if (cc === 100) rpn.lsb = value;
+  else if (cc === 98 || cc === 99) rpn.msb = rpn.lsb = 127;
+  else if (cc === 6 && rpn.msb === 0 && rpn.lsb === 0) return value;
+  return null;
 }
 
 /** Validate a setup read from browser storage. */
