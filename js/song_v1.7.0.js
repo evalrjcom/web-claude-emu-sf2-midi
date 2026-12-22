@@ -1,7 +1,7 @@
-// song_v1.6.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
+// song_v1.7.0.js - track model helpers, Standard MIDI File writer, WAV encoder.
 // Pure functions: shared by the app, the render Worker and the tests.
 
-import { validSource } from './chips_v1.6.0.js';
+import { validSource } from './chips_v1.7.0.js';
 
 export const PPQ = 480;
 export const MAX_EVENTS = 200000; // per track
@@ -33,6 +33,17 @@ export function toEngineEvents(tracks, sampleRate) {
     }
   }
   return events.sort((a, b) => a.frame - b.frame); // stable: recorded order is kept
+}
+
+/** Start playback `from` frames in: replay settings made before it, skip earlier notes. */
+export function seekEvents(events, from) {
+  if (!(from > 0)) return events;
+  const out = [];
+  for (const e of events) {
+    if (e.frame >= from) out.push({ ...e, frame: e.frame - from });
+    else if (!e.data || (e.data[0] & 0xf0) > 0x90) out.push({ ...e, frame: 0 });
+  }
+  return out;
 }
 
 export const trackDuration = (t) => (t.events.length ? t.events[t.events.length - 1].t : 0);

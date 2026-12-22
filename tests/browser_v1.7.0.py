@@ -1,4 +1,4 @@
-"""browser_v1.6.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.6.0.py
+"""browser_v1.7.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.7.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -54,7 +54,8 @@ def run(p, profile):
     tracks = lambda: page.evaluate(TRACKS)
     notes = lambda t: [e['d'][1] for e in t['events'] if e['d'][0] & 0xF0 == 0x90]
     voices = lambda: int(text('#voices').split()[0])
-    ready = lambda: until(lambda: '·' in text('#fontBtn'), 'font ready')
+    ready = lambda: until(lambda: '▾' in (text('#parts') or ''), 'font ready')
+    lcd = lambda: text('.part.upper .lcd .src') or ''
 
     page.goto(URL)
     ready()
@@ -140,13 +141,13 @@ def run(p, profile):
     font = Path(profile) / 'My Font.sf2'
     font.write_bytes(next((ROOT / 'soundfonts').glob('*.sf2')).read_bytes().replace(b'EMU Demo', b'My  Font'))
     page.set_input_files('#file', font)
-    until(lambda: 'My  Font' in text('#fontBtn'), 'own font loads')
+    until(lambda: 'My  Font' in lcd(), 'own font loads')
     time.sleep(0.5); page.reload()
-    until(lambda: 'My  Font' in text('#fontBtn'), 'own font restored after reload')
+    until(lambda: 'My  Font' in lcd(), 'own font restored after reload')
 
     # sound chips: full GM set, export, and restore
     page.click('#tab-setup'); page.select_option('#chip', 'nes')
-    until(lambda: '2A03' in text('#fontBtn') and '129' in text('#fontBtn'), 'NES chip loads with the full set')
+    until(lambda: '2A03' in lcd(), 'NES chip loads')
     page.click('#tab-play'); page.keyboard.down('KeyQ'); until(lambda: voices() > 0, 'chip plays live'); page.keyboard.up('KeyQ')
     page.click('#tab-tracks')
     with page.expect_download(timeout=60000) as info:
@@ -155,13 +156,13 @@ def run(p, profile):
     info.value.save_as(chip_wav)
     check(any(chip_wav.read_bytes()[44:]), 'chip WAV export has audio')
     page.reload()
-    until(lambda: '2A03' in text('#fontBtn'), 'chip restored after reload')
+    until(lambda: '2A03' in lcd(), 'chip restored after reload')
     check(page.locator('#chip option').count() == 19, 'all eighteen chips are listed')
     for chip in ['opl3', 'opll', 'opn2', 'opm', 'vrc6', 'gb', 'snes', 'huc', 'tia', 'sid', 'pokey', 'paula', 'scc', 'pcspk', 'psg', 'sn76489', 'wsg']:
         page.click('#tab-setup'); page.select_option('#chip', chip); page.click('#tab-tracks'); page.click('#play')
         until(lambda: voices() > 0, f'{chip} plays the recorded take'); page.click('#stop')
     page.click('#tab-setup'); page.set_input_files('#file', font)
-    until(lambda: 'My  Font' in text('#fontBtn'), 'back to a SoundFont')
+    until(lambda: 'My  Font' in lcd(), 'back to a SoundFont')
     time.sleep(0.5)
 
     # a changing voice count leaves the transport where it is
@@ -184,10 +185,10 @@ def run(p, profile):
     until(lambda: 'Second.sf2' in text('.part.lower .lcd .src'), 'lower part takes its own SoundFont')
     page.click('#browser .sheet-head button')
     page.click('#tab-setup'); page.select_option('#chip', 'nes')
-    until(lambda: '2A03' in text('#fontBtn') and 'Second.sf2' in text('.part.lower .lcd .src') and 'SID' in text('.part.upper .lcd .src'), 'parts keep their source when Setup changes')
+    until(lambda: 'Second.sf2' in text('.part.lower .lcd .src') and 'SID' in text('.part.upper .lcd .src'), 'parts keep their source when Setup changes')
     page.click('#tab-play'); page.keyboard.down('KeyQ'); until(lambda: voices() >= 2, 'both sources play'); page.keyboard.up('KeyQ')
     page.click('#midi'); page.click('#record'); time.sleep(0.2); page.evaluate('midi(0x90, 60, 100)'); time.sleep(0.3); page.evaluate('midi(0x80, 60, 0)'); page.click('#stop')
-    until(lambda: sorted(t['source'] for t in tracks()) == ['chip:sid', 'file:Second.sf2'], 'takes remember their source')
+    until(lambda: sorted(t['source'] for t in tracks()) == ['chip:sid', f'file:{font.stat().st_size}-Second.sf2'], 'takes remember their source')
     page.click('#tab-tracks')
     with page.expect_download(timeout=60000) as info:
         page.click('#saveWav')
@@ -205,8 +206,60 @@ def run(p, profile):
     page.click('#tab-play'); page.click('[data-mode="single"]')
     page.click('.part.upper .lcd'); page.select_option('#srcSelect', ''); page.click('#browser .sheet-head button')
     page.click('#tab-setup'); page.set_input_files('#file', font)
-    until(lambda: 'My  Font' in text('#fontBtn'), 'back to one source')
+    until(lambda: 'My  Font' in lcd(), 'back to one source')
     time.sleep(0.5)
+
+    # chord name, with the pedal holding it
+    page.click('#tab-play'); page.click('#midi')
+    page.evaluate('midi(0x90, 57, 90); midi(0x90, 60, 90); midi(0x90, 64, 90); midi(0x90, 67, 90)')
+    until(lambda: text('#chordName') == 'Am7', 'chord is named above the keys')
+    page.evaluate('midi(0xb0, 64, 127); midi(0x80, 57, 0); midi(0x80, 60, 0); midi(0x80, 64, 0); midi(0x80, 67, 0)')
+    check(text('#chordName') == 'Am7', 'pedal keeps the chord')
+    page.evaluate('midi(0xb0, 64, 0)'); until(lambda: text('#chordName') == '', 'chord clears')
+
+    # playback head: moves, can be moved, returns
+    page.click('#tab-tracks'); page.click('#clear')
+    page.fill('#bpm', '120'); page.press('#bpm', 'Tab'); page.click('#record'); time.sleep(0.2)
+    page.evaluate('midi(0x90, 60, 90); midi(0x90, 64, 90); midi(0x90, 67, 90)'); time.sleep(2.5)
+    page.evaluate('midi(0x80, 60, 0); midi(0x80, 64, 0); midi(0x80, 67, 0)'); page.click('#stop')
+    head = lambda: page.evaluate("parseFloat(document.querySelector('.head').style.left) || 0")
+    page.click('#play'); until(lambda: head() > 5, 'playback head moves'); until(lambda: text('#chordName') == 'C', 'chord shown during playback')
+    page.click('#stop'); check(head() == 0, 'head returns to the start')
+    box = page.locator('.lane').first.bounding_box()
+    page.mouse.click(box['x'] + box['width'] * 0.2, box['y'] + box['height'] / 2)
+    check(abs(head() - 20) < 2, 'tapping a track moves the head')
+    page.click('#play'); time.sleep(0.5); check(head() > 22, 'play starts from the head'); until(lambda: voices() > 0 or head() > 30, 'seeked playback runs'); page.click('#stop')
+    if os.environ.get('SHOTS'):
+        page.click('#play'); time.sleep(0.6); page.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.3)
+        page.screenshot(path=f"{os.environ['SHOTS']}/head.png"); page.click('#stop'); page.set_viewport_size({'width': 1200, 'height': 900})
+    page.click('#stop'); check(head() == 0, 'second Stop rewinds')
+
+    # effects: apply, persist, export
+    page.click('#tab-fx'); page.select_option('#fxPreset', 'Space echo')
+    check(page.input_value('#fx-delay') == '0.4', 'preset sets the sliders')
+    page.click('#tab-tracks'); page.click('#play'); until(lambda: voices() > 0, 'plays with effects'); page.click('#stop')
+    with page.expect_download(timeout=60000) as info:
+        page.click('#saveWav')
+    wet = Path(profile) / 'wet.wav'
+    info.value.save_as(wet)
+    check(any(wet.read_bytes()[44:]), 'WAV with effects has audio')
+    page.reload(); ready()
+    page.click('#tab-fx'); check(page.input_value('#fxPreset') == 'Space echo' and page.input_value('#fx-feedback') == '0.55', 'effects restored')
+    if os.environ.get('SHOTS'):
+        page.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.3); page.screenshot(path=f"{os.environ['SHOTS']}/fx.png"); page.set_viewport_size({'width': 1200, 'height': 900})
+    page.select_option('#fxPreset', 'Off'); page.click('#tab-play')
+
+    # a failed read of saved takes must not overwrite them or delete their fonts
+    stored = lambda: page.evaluate("""() => new Promise((ok) => { indexedDB.open('web-emu-sf2-midi').onsuccess = (e) => {
+        const kv = e.target.result.transaction('kv').objectStore('kv'), tracks = kv.get(IDBKeyRange.only('tracks')), keys = kv.getAllKeys();
+        keys.onsuccess = () => ok([JSON.stringify(tracks.result), keys.result.sort()]); }; })""")
+    before = stored()
+    page.add_init_script("""if (sessionStorage.getItem('failRead')) { const get = IDBObjectStore.prototype.get;
+        IDBObjectStore.prototype.get = function (key) { if (key === 'tracks') throw new Error('broken'); return get.call(this, key); }; }""")
+    page.evaluate("sessionStorage.setItem('failRead', '1')"); page.reload(); ready(); page.click('#midi')
+    page.click('#record'); time.sleep(0.2); page.evaluate('midi(0x90, 62, 90)'); time.sleep(0.2); page.evaluate('midi(0x80, 62, 0)'); page.click('#stop'); time.sleep(0.5)
+    check(stored() == before, 'a failed read leaves saved takes and fonts untouched')
+    page.evaluate("sessionStorage.removeItem('failRead')"); page.reload(); ready()
 
     # phone layout
     for width, height in [(390, 844), (360, 780), (844, 390)]:
@@ -227,7 +280,7 @@ def run(p, profile):
     page.evaluate('navigator.serviceWorker.ready.then(() => true)')
     ctx.set_offline(True)
     page.reload()
-    until(lambda: 'My  Font' in text('#fontBtn'), 'starts offline')
+    until(lambda: 'My  Font' in lcd(), 'starts offline')
     page.click('#tab-tracks')
     with page.expect_download(timeout=60000):
         page.click('#saveWav')
@@ -242,7 +295,7 @@ def default_font(p):
     browser = p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
     page = browser.new_page()
     page.goto(URL)
-    until(lambda: '189' in page.text_content('#fontBtn'), 'FluidR3 GM loads by default', 90)
+    until(lambda: 'Fluid R3' in (page.text_content('.part.upper .lcd .src') or ''), 'FluidR3 GM loads by default', 90)
     browser.close()
 
 

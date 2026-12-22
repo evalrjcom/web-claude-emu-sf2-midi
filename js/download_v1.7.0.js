@@ -1,4 +1,4 @@
-// download_v1.6.0.js - SoundFont downloads: idle timeout, size cap, one polite retry
+// download_v1.7.0.js - SoundFont downloads: idle timeout, size cap, one polite retry
 // on rate limiting, and an on-device cache for large split fonts.
 export const MAX_FONT_BYTES = 1024 ** 3;
 const IDLE_TIMEOUT_MS = 30000;
@@ -17,7 +17,11 @@ export async function fetchBlob(url, { signal, onBytes, idleMs = IDLE_TIMEOUT_MS
     let res = await get();
     if (res.status === 429) { // honour a short Retry-After once
       const wait = Math.min(10, Number(res.headers.get('retry-after')) || 2);
-      await new Promise((done) => setTimeout(done, wait * 1000));
+      // FIX: Cancel used to be ignored while waiting out a rate limit.
+      await new Promise((done, stop) => {
+        const t = setTimeout(done, wait * 1000);
+        abort.signal.addEventListener('abort', () => { clearTimeout(t); stop(abort.signal.reason); }, { once: true });
+      });
       res = await get();
     }
     if (res.status === 429) throw new Error('The server is rate limiting requests; try again later');

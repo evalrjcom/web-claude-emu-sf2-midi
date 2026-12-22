@@ -1,22 +1,25 @@
-// test_v1.6.0.mjs - run: node --test tests/test_v1.6.0.mjs
+// test_v1.7.0.mjs - run: node --test tests/test_v1.7.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.6.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.6.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.6.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.7.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.7.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.7.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.6.0.js';
-import { parseMidi } from '../js/midi_v1.6.0.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.6.0.js';
-import { chordNotes, arpNote } from '../js/arp_v1.6.0.js';
-import { CHIPS, createChipFont } from '../js/chips_v1.6.0.js';
-import { PROGRAMS, DRUMS } from '../js/gm_v1.6.0.js';
-import { renderWav } from '../js/render_v1.6.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.6.0.js';
+import { parseManifest } from '../js/download_v1.7.0.js';
+import { parseMidi } from '../js/midi_v1.7.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.7.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.7.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v1.7.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v1.7.0.js';
+import { detectChord } from '../js/chord_v1.7.0.js';
+import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v1.7.0.js';
+import { seekEvents } from '../js/song_v1.7.0.js';
+import { renderWav } from '../js/render_v1.7.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.7.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.6.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.7.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -296,7 +299,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.6.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.7.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -389,7 +392,7 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.6.0.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v1.7.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
@@ -476,4 +479,42 @@ test('each channel can play its own sound source, and takes keep it', () => {
   assert.equal(sanitizeTracks([take('javascript:1')])[0].source, null);
   assert.equal(sanitizeSetup({ parts: [{ source: 'chip:gb' }, { source: 'chip:nope' }] }).parts[0].source, 'chip:gb');
   assert.equal(sanitizeSetup({ parts: [{}, { source: 'chip:nope' }] }).parts[1].source, null);
+});
+
+test('chord names', () => {
+  const cases = [[[], ''], [[60], 'C'], [[60, 67], 'C5'], [[60, 64, 67], 'C'], [[64, 67, 72], 'C/E'], [[57, 60, 64], 'Am'], [[60, 64, 67, 69], 'C6'],
+    [[57, 60, 64, 67], 'Am7'], [[55, 59, 62, 65], 'G7'], [[60, 64, 70], 'C7'], [[59, 62, 65], 'Bdim'], [[60, 65, 67], 'Csus4'], [[60, 62, 64, 67, 71], 'Cmaj9'], [[60, 61, 62], 'C C♯ D']];
+  for (const [notes, name] of cases) assert.equal(detectChord(notes), name, notes.join());
+});
+
+test('effects: neutral is bit-exact, every preset stays finite, delay echoes, hostile values are clamped', () => {
+  const play = (fx, seconds = 1.6) => { // ping-pong: the left echoes are at 0.4 s and 1.2 s
+    const s = chipSynth('opl3');
+    s.fx.set(fx);
+    s.send([0x90, 60, 127]);
+    const { L } = run(s, 0.1);
+    s.send([0x80, 60, 0]);
+    return { s, L, tail: run(s, seconds).L };
+  };
+  const dry = play({});
+  assert.equal(new Effects(SR).active, false);
+  assert.deepEqual(play(FX_PRESETS.Off).L, dry.L);
+  for (const [name, fx] of Object.entries(FX_PRESETS)) {
+    const { L, tail } = play(fx);
+    assert.ok([...L, ...tail].every((x) => Number.isFinite(x) && Math.abs(x) <= 1), name);
+    if (name !== 'Off') assert.notDeepEqual(L, dry.L, name);
+  }
+  const loudness = (a) => a.slice(SR * 0.7).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  assert.ok(loudness(play({ delay: 0.8, feedback: 0.8, time: 0.4 }).tail) > 10 * loudness(dry.tail) + 0.001);
+  const wild = sanitizeFx({ drive: 99, width: -1, feedback: 5, time: NaN, delay: 'x' });
+  assert.deepEqual([wild.drive, wild.width, wild.feedback, wild.time, wild.delay], [1, 0, 0.85, 0.375, 0]);
+  const tracks = [{ name: 'a', channel: 0, bank: 0, program: 12, muted: false, events: [{ t: 0, d: [0x90, 60, 127] }, { t: 0.05, d: [0x80, 60, 0] }] }];
+  const length = (fx) => renderWav(createChipFont('nes'), tracks, { sampleRate: SR, bits: 16, reverb: 0, fx }).reduce((n, b) => n + b.length, 0);
+  assert.ok(length({ delay: 1, feedback: 0.6, time: 1.5 }) > length({}) + SR * 4 * 2, 'echoes are not cut off');
+});
+
+test('seeking keeps settings and drops earlier notes', () => {
+  const events = [{ frame: 0, preset: [0, 0, 5] }, { frame: 0, data: [0xb0, 7, 90] }, { frame: 10, data: [0x90, 60, 90] }, { frame: 50, data: [0x80, 60, 0] }, { frame: 200, data: [0x90, 62, 90] }];
+  assert.deepEqual(seekEvents(events, 100), [{ frame: 0, preset: [0, 0, 5] }, { frame: 0, data: [0xb0, 7, 90] }, { frame: 100, data: [0x90, 62, 90] }]);
+  assert.equal(seekEvents(events, 0), events);
 });

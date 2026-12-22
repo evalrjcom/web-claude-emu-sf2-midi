@@ -1,5 +1,5 @@
-// make_demo_sf2_v1.6.0.mjs - generates the bundled demo SoundFont from pure maths
-// (original content, no third-party samples). Run: node tools/make_demo_sf2_v1.6.0.mjs
+// make_demo_sf2_v1.7.0.mjs - generates the bundled demo SoundFont from pure maths
+// (original content, no third-party samples). Run: node tools/make_demo_sf2_v1.7.0.mjs
 import { writeFileSync } from 'node:fs';
 
 const SR = 44100;
@@ -115,5 +115,5 @@ const body = Buffer.concat([
   ]),
 ]);
 const out = chunk('RIFF', body);
-writeFileSync(new URL('../soundfonts/emu_demo_v1.6.0.sf2', import.meta.url), out);
-console.log(`wrote emu_demo_v1.6.0.sf2 (${out.length} bytes)`);
+writeFileSync(new URL('../soundfonts/emu_demo_v1.7.0.sf2', import.meta.url), out);
+console.log(`wrote emu_demo_v1.7.0.sf2 (${out.length} bytes)`);

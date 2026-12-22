@@ -1,28 +1,30 @@
-# Web EMU SF2 MIDI - Developer Guide v1.6.0
+# Web EMU SF2 MIDI - Developer Guide v1.7.0
 
 ## Layout
 | File | Role |
 |---|---|
-| `js/sf2_v1.6.0.js` | SF2 parser and zone/region resolution |
-| `js/synth_v1.6.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
-| `js/worklet_v1.6.0.js` | Real-time AudioWorklet wrapper |
-| `js/render_v1.6.0.js`, `render-worker_v1.6.0.js` | Offline WAV bounce in a Worker |
-| `js/song_v1.6.0.js` | Track model, MIDI writer, WAV encoder |
-| `js/app_v1.6.0.js` | Controller: audio, loading, input routing, recording, export |
-| `js/store_v1.6.0.js` | IndexedDB: `tracks` and `font` records |
-| `js/midi_v1.6.0.js` | Standard MIDI File reader (untrusted input) |
-| `js/edit_v1.6.0.js` | Note pairing, quantize, loop folding and clipping |
-| `js/editor_v1.6.0.js` | Piano-roll dialog |
-| `js/arp_v1.6.0.js` | Chord shapes and arpeggio order |
-| `sw_v1.6.0.js` | Offline cache; its `SHELL` list must name every app file |
-| `js/download_v1.6.0.js` | Font downloads, split-part joining, cache, manifest validation |
+| `js/sf2_v1.7.0.js` | SF2 parser and zone/region resolution |
+| `js/synth_v1.7.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
+| `js/worklet_v1.7.0.js` | Real-time AudioWorklet wrapper |
+| `js/render_v1.7.0.js`, `render-worker_v1.7.0.js` | Offline WAV bounce in a Worker |
+| `js/song_v1.7.0.js` | Track model, MIDI writer, WAV encoder |
+| `js/app_v1.7.0.js` | Controller: audio, loading, input routing, recording, export |
+| `js/store_v1.7.0.js` | IndexedDB: `tracks` and `font` records |
+| `js/midi_v1.7.0.js` | Standard MIDI File reader (untrusted input) |
+| `js/edit_v1.7.0.js` | Note pairing, quantize, loop folding and clipping |
+| `js/editor_v1.7.0.js` | Piano-roll dialog |
+| `js/arp_v1.7.0.js` | Chord shapes and arpeggio order |
+| `js/chord_v1.7.0.js` | Chord naming for the display (pure) |
+| `js/fx_v1.7.0.js` | Master effects DSP, presets and limits (pure) |
+| `sw_v1.7.0.js` | Offline cache; its `SHELL` list must name every app file |
+| `js/download_v1.7.0.js` | Font downloads, split-part joining, cache, manifest validation |
 | `soundfonts/FluidR3_GM/` | Default font in parts (from Ubuntu `fluid-soundfont-gm` 3.1) plus its licence |
-| `js/parts_v1.6.0.js` | Single/layer/split routing and channel assignment (pure) |
-| `js/keyboard_v1.6.0.js` | On-screen piano |
-| `js/views_v1.6.0.js` | Preset browser, track piano roll, toasts |
+| `js/parts_v1.7.0.js` | Single/layer/split routing and channel assignment (pure) |
+| `js/keyboard_v1.7.0.js` | On-screen piano |
+| `js/views_v1.7.0.js` | Preset browser, track piano roll, toasts |
 | `fonts/` | Self-hosted Chakra Petch and Share Tech Mono (SIL OFL 1.1, licences alongside) |
-| `tools/make_demo_sf2_v1.6.0.mjs` | Regenerates the demo SoundFont |
-| `tests/test_v1.6.0.mjs` | Node tests |
+| `tools/make_demo_sf2_v1.7.0.mjs` | Regenerates the demo SoundFont |
+| `tests/test_v1.7.0.mjs` | Node tests |
 
 Live playback and export share `Synth`, so they sound the same (apart from sample rate).
 
@@ -34,9 +36,15 @@ Live playback and export share `Synth`, so they sound the same (apart from sampl
 - Polyphony: 128 live, 256 offline; released and quiet voices are stolen first.
 - Reverb is Freeverb-style; chorus is a single modulated delay. Neither copies the EMU8000 DSP.
 
+## Master effects
+`Synth.render` applies the mix gain, then `Effects.process`, then the soft clip. With every setting neutral the stage is skipped, so output is bit-identical to having no effects. The worklet gets settings in the `config` message and the render Worker in its options. An export waits for silence longer than one delay time before it stops, so echoes are not cut off.
+
+## Seeking
+The head is `state.cursor` in seconds. `seekEvents` drops notes before it and replays presets and controllers at frame 0; `startAt` is moved back by the same offset so that positions stay in song time.
+
 ## Sound chips
 
-`gm_v1.6.0.js` holds one patch row per GM program and per drum key. `chips_v1.6.0.js` turns a row into a `ChipVoice`, which has the same interface as the SoundFont voice, so the synth, worklet and WAV renderer need no special cases beyond creating the font (`createChipFont`). To add a chip: add it to `CHIPS` and `LEVEL`, and give `oscillator()` a branch. The tests then play every program and drum on it.
+`gm_v1.7.0.js` holds one patch row per GM program and per drum key. `chips_v1.7.0.js` turns a row into a `ChipVoice`, which has the same interface as the SoundFont voice, so the synth, worklet and WAV renderer need no special cases beyond creating the font (`createChipFont`). To add a chip: add it to `CHIPS` and `LEVEL`, and give `oscillator()` a branch. The tests then play every program and drum on it.
 
 ## Sound sources
 

@@ -1,8 +1,8 @@
-// editor_v1.6.0.js - piano-roll editor in a dialog. Drag a note to move it, drag its
+// editor_v1.7.0.js - piano-roll editor in a dialog. Drag a note to move it, drag its
 // right edge to resize, tap empty space to add, drag empty space to scroll.
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, gridSeconds, MIN_NOTE } from './edit_v1.6.0.js';
-import { noteName } from './keyboard_v1.6.0.js';
-import { MAX_SECONDS } from './song_v1.6.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, gridSeconds, MIN_NOTE } from './edit_v1.7.0.js';
+import { noteName } from './keyboard_v1.7.0.js';
+import { MAX_SECONDS } from './song_v1.7.0.js';
 
 const ROW = 16;     // px per semitone
 const KEYS = 36;    // width of the note-name column

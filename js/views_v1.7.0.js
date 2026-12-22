@@ -1,4 +1,4 @@
-// views_v1.6.0.js - preset browser, track timeline and toasts. Text is set with
+// views_v1.7.0.js - preset browser, track timeline and toasts. Text is set with
 // textContent only: preset and track names come from untrusted files.
 const FAMILIES = ['Piano', 'Chromatic', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
   'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth FX', 'Ethnic', 'Percussive', 'Effects'];
@@ -73,7 +73,7 @@ export class PresetBrowser {
 }
 
 /** Mini piano roll. `length` is the song length so all tracks share a time axis. */
-export function drawRoll(canvas, events, length, color) {
+export function drawRoll(canvas, events, length, color, bar = 0) {
   const ratio = Math.min(2, window.devicePixelRatio || 1);
   const w = Math.max(1, Math.round(canvas.clientWidth * ratio));
   const h = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -96,6 +96,18 @@ export function drawRoll(canvas, events, length, color) {
   for (const [note, start] of open) notes.push([start, end, note]);
   const span = Math.max(12, hi - lo + 1);
   const nh = Math.max(ratio * 2, h / (span + 2));
+  // Bar lines with numbers, thinned out on long songs.
+  if (bar > 0) {
+    const every = Math.max(1, Math.ceil((length / bar) / 16));
+    g.font = `${9 * ratio}px LCD, monospace`;
+    for (let i = 0; i * bar < length; i += every) {
+      const x = Math.round((i * bar / length) * w);
+      g.fillStyle = '#353a41';
+      g.fillRect(x, 0, ratio, h);
+      g.fillStyle = '#7b8087';
+      g.fillText(String(i + 1), x + 3 * ratio, 9 * ratio);
+    }
+  }
   g.fillStyle = color;
   for (const [a, b, note] of notes) {
     const y = h - ((note - lo + 1.5) / (span + 2)) * h - nh / 2;

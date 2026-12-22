@@ -1,4 +1,4 @@
-/* style_v1.6.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
+/* style_v1.7.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
 @font-face { font-family: 'Chakra'; font-weight: 400; font-display: swap; src: url('../fonts/chakra-petch-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 600; font-display: swap; src: url('../fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 700; font-display: swap; src: url('../fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
@@ -52,7 +52,6 @@ button, input, select { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .brand h1 { font-size: 1.5rem; letter-spacing: .04em; font-style: italic; }
 .brand b { color: var(--upper); }
-.font-name { background: none; border: 0; border-bottom: 1px dashed var(--edge); color: var(--dim); cursor: pointer; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 0; }
 .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .transport i { width: 11px; height: 11px; display: inline-block; }
 .t-rec i { background: var(--rec); border-radius: 50%; }
@@ -116,7 +115,10 @@ input[type=range] { width: 100%; accent-color: var(--c, var(--upper)); height: 3
 .track .meta { font: .75rem 'LCD', monospace; color: var(--dim); }
 .lane { position: relative; height: 46px; background: #0d0f11; border-radius: 4px; min-width: 0; overflow: hidden; }
 .lane canvas { width: 100%; height: 100%; display: block; }
-.head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--ink); }
+.lane { cursor: pointer; }
+/* Playback head: bright, with a cap, so it shows against the notes. */
+.head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--rec); box-shadow: 0 0 6px var(--rec); pointer-events: none; }
+.head::before { content: ''; position: absolute; top: 0; left: -4px; border: 5px solid transparent; border-top-color: var(--rec); }
 .track .tools { display: flex; gap: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
 progress { flex: 1; accent-color: var(--upper); }
@@ -175,7 +177,6 @@ body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed
   .status-strip #voices, .status-strip #meter, .status-strip #midiInfo { display: none; }
   .brand { flex: 1; }
   .brand h1 { font-size: 1.2rem; }
-  .font-name { max-width: 24vw; font-size: .8rem; }
   .status-strip { gap: 6px; }
   .transport { width: 100%; justify-content: space-between; gap: 4px; }
   .transport .btn { min-height: 38px; padding: 6px 9px; font-size: .8rem; }
@@ -230,3 +231,13 @@ body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed
   .perform { grid-template-columns: repeat(2, 1fr); }
   .track .tools { flex-wrap: wrap; }
 }
+
+/* Chord name above the keys; the height is fixed so the keyboard never jumps. */
+.chord { display: block; height: 24px; margin-bottom: 4px; text-align: center; font: 1.15rem/24px 'LCD', monospace; color: var(--upper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-fx .card { max-width: 520px; }
+#view-fx .field { grid-template-columns: 8.5em 1fr 3.5em; }
+#view-fx .field select { grid-column: span 2; }
+#view-fx output { font-family: 'LCD', monospace; color: var(--dim); text-align: right; }
+#loading { color: var(--upper); margin: 6px 14px 0; }
+@media (max-width: 640px) { .tabs button { padding: 8px 10px; } }
+@media (max-height: 520px) { .chord { height: 18px; line-height: 18px; font-size: .9rem; margin-bottom: 2px; } }

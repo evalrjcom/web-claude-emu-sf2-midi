@@ -1,4 +1,4 @@
-# web-claude-emu-sf2-midi v1.6.0
+# web-claude-emu-sf2-midi v1.7.0
 
 A SoundFont (SF2) instrument that runs in your browser. Play it from a MIDI controller,
 computer keyboard or touch piano, record tracks, and save them as MIDI or WAV.
@@ -13,6 +13,9 @@ recordings are never uploaded.
 - **Multitrack recording**: overdub, metronome, count-in, mute, delete and undo
 - **Loop station**: a 1 to 8 bar loop you overdub continuously
 - **Chords and arpeggiator** for each part
+- **Chord display** above the keys
+- **Master effects**: drive, lo-fi, 3-band EQ, compressor, stereo width and tempo delay, with presets
+- **Playback head** with bar lines; tap a track to play from there
 - **Mix sources**: each layer or split part can use its own SoundFont or chip, picked from its LCD
 - **Sound chips**: full General MIDI set and drum kit on 18 emulated chips (FM, console, home computer and arcade), with no download
 - **MIDI import**: play any `.mid` file with your SoundFont
@@ -68,7 +71,7 @@ GitHub Actions runs both on every push.
 |---|---|
 | `index.html`, `css/` | page and styles |
 | `js/` | app, SF2 parser, synth engine, audio worklet, WAV renderer, MIDI reader, editor, storage |
-| `sw_v1.6.0.js`, `manifest.webmanifest`, `icons/` | offline install |
+| `sw_v1.7.0.js`, `manifest.webmanifest`, `icons/` | offline install |
 | `soundfonts/` | font list, demo font, FluidR3 GM in three parts |
 | `docs/` | user and developer guides |
 | `tests/`, `tools/` | automated tests and demo font generator |
@@ -78,8 +81,8 @@ SF3 (compressed) fonts are not supported, 24-bit samples play at 16-bit, and lar
 may exceed a phone's memory, especially during WAV export.
 
 ## Documentation
-- [User guide](docs/USER_GUIDE_v1.6.0.md)
-- [Developer guide](docs/DEVELOPER_GUIDE_v1.6.0.md)
+- [User guide](docs/USER_GUIDE_v1.7.0.md)
+- [Developer guide](docs/DEVELOPER_GUIDE_v1.7.0.md)
 
 ## Credits and licences
 - **FluidR3 GM** by Frank Wen, MIT: [licence](soundfonts/FluidR3_GM/LICENSE.txt)

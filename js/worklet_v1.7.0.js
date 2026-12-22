@@ -1,8 +1,8 @@
-// worklet_v1.6.0.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.7.0.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { createChipFont } from './chips_v1.6.0.js';
-import { parseSF2 } from './sf2_v1.6.0.js';
-import { Synth, Sequencer } from './synth_v1.6.0.js';
+import { createChipFont } from './chips_v1.7.0.js';
+import { parseSF2 } from './sf2_v1.7.0.js';
+import { Synth, Sequencer } from './synth_v1.7.0.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {
@@ -47,6 +47,7 @@ class SF2Processor extends AudioWorkletProcessor {
       else if (m.type === 'config') {
         if (Number.isFinite(m.gain)) this.synth.gain = m.gain;
         if (Number.isFinite(m.reverb)) this.synth.reverbLevel = m.reverb;
+        if (m.fx) this.synth.fx.set(m.fx);
       }
     } catch (err) {
       this.port.postMessage({ type: 'error', id: m.id, message: err?.message || String(err) });
@@ -61,6 +62,8 @@ class SF2Processor extends AudioWorkletProcessor {
     }
     this.channels = [];
     this.seq.load([]);
+    // FIX: arpeggio notes already queued used to sound after Stop. Note-offs stay.
+    this.timed = this.timed.filter((m) => (m.data[0] & 0xf0) === 0x80);
   }
 
   process(_inputs, outputs) {

@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.6.0
+# Web EMU SF2 MIDI - User Guide v1.7.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -87,6 +87,20 @@ In Layer or Split, each part can use its own source, for example a SoundFont pia
 - **Touch piano**: multi-touch and glide; lower on a key is louder.
 - **Panic** silences everything and resets controllers.
 
+## Chord display
+The name of what you are playing shows above the keys: a note, an interval, or a chord such as `Am7/C` (the part after the slash is the lowest note). Notes held by the sustain pedal count, drum parts do not, and during playback it follows your tracks. A set with no common name is listed note by note.
+
+## Master effects
+Open the **Effects** tab. Pick a preset (Warm, Punch, Wide, Space echo, Lo-fi, Overdrive) or move the sliders:
+
+- **Drive** and **Lo-fi crush** add grit.
+- **Bass, Mid, Treble** are a three-band equalizer.
+- **Compressor** evens out loud and quiet notes.
+- **Stereo width** goes from mono (0%) to wide (200%).
+- **Delay** is a left/right echo timed to the tempo; **Delay repeats** sets how long it lasts.
+
+**Off** restores the unprocessed sound. Effects are saved on your device and included in WAV export. MIDI files cannot store them.
+
 ## Chords and arpeggiator
 Each part has four menus. **Chord** turns one key into a chord (not for drum kits). **Arp** plays the
 keys you hold one at a time: up, down, up/down, as played or random, at the chosen **Rate**, over
@@ -114,6 +128,9 @@ Press **Edit** on a track.
 ## Offline and installing
 After one online visit the app opens without a connection. Use your browser's **Install** or
 **Add to Home Screen** for an app icon. FluidR3 GM is available offline once it has finished downloading.
+
+## Playback head
+On the **Tracks** tab a red line shows the position, over numbered bar lines. Tap any track to move it: **Play** starts from there, and tapping during playback jumps. Press **Stop** while stopped to return to the start. Recording and loops always start at the beginning.
 
 ## Record tracks
 1. Set up your sounds, press **Rec**, play, press **Stop**. In Layer or Split, each part becomes

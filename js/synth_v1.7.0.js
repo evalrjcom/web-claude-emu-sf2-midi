@@ -1,8 +1,9 @@
-// synth_v1.6.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.7.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { ChipVoice, createChipFont, validSource } from './chips_v1.6.0.js';
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.6.0.js';
+import { Effects } from './fx_v1.7.0.js';
+import { ChipVoice, createChipFont, validSource } from './chips_v1.7.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.7.0.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished
@@ -411,6 +412,7 @@ export class Synth {
     this.chorusBus = new Float32Array(BLOCK);
     this.reverb = new Reverb(sampleRate);
     this.chorus = new Chorus(sampleRate);
+    this.fx = new Effects(sampleRate); // 1.7.0: master effects
   }
 
   setFont(font) {
@@ -522,6 +524,7 @@ export class Synth {
 
   panic() {
     for (const ch of this.channels) { this.control(ch, 120, 0); ch.resetControllers(); }
+    this.fx.reset(); // silence the echoes too
   }
 
   get activeVoices() { return this.voices.length; }
@@ -545,8 +548,13 @@ export class Synth {
       this.chorus.process(this.chorusBus, L, R, at, len, this.chorusLevel);
       this.reverb.process(this.reverbBus, L, R, at, len, this.reverbLevel);
       for (let i = at; i < at + len; i++) {
-        L[i] = softClip(L[i] * this.gain);
-        R[i] = softClip(R[i] * this.gain);
+        L[i] *= this.gain;
+        R[i] *= this.gain;
+      }
+      if (this.fx.active) this.fx.process(L, R, at, len);
+      for (let i = at; i < at + len; i++) {
+        L[i] = softClip(L[i]);
+        R[i] = softClip(R[i]);
       }
     }
   }

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.6.0 -->
+<!-- index.html - Web EMU SF2 MIDI v1.7.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,15 +10,14 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <title>Web EMU SF2 MIDI v1.6.0</title>
-  <link rel="stylesheet" href="css/style_v1.6.0.css">
-  <script type="module" src="js/app_v1.6.0.js"></script>
+  <title>Web EMU SF2 MIDI v1.7.0</title>
+  <link rel="stylesheet" href="css/style_v1.7.0.css">
+  <script type="module" src="js/app_v1.7.0.js"></script>
 </head>
 <body>
   <header class="rack">
     <div class="brand">
       <h1>EMU<b>·SF2</b></h1>
-      <button id="fontBtn" type="button" class="font-name" title="Change SoundFont">Loading…</button>
     </div>
     <div class="transport" role="group" aria-label="Recorder">
       <button id="record" type="button" class="btn t-rec" aria-label="Record" aria-pressed="false"><i></i><span>Rec</span></button>
@@ -46,8 +45,10 @@
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button type="button" role="tab" id="tab-play" aria-controls="view-play" aria-selected="true">Sounds</button>
     <button type="button" role="tab" id="tab-tracks" aria-controls="view-tracks" aria-selected="false">Tracks <em id="trackCount">0</em></button>
+    <button type="button" role="tab" id="tab-fx" aria-controls="view-fx" aria-selected="false">Effects</button>
     <button type="button" role="tab" id="tab-setup" aria-controls="view-setup" aria-selected="false">Setup</button>
   </nav>
+  <p id="loading" class="hint" role="status" hidden></p>
 
   <main>
     <section id="view-play" role="tabpanel" aria-labelledby="tab-play">
@@ -79,6 +80,24 @@
         <button id="saveWav" type="button" class="btn primary">Save WAV mix</button>
         <button id="clear" type="button" class="btn">Delete all</button>
         <progress id="progress" max="1" value="0" aria-label="WAV render progress" hidden></progress>
+      </div>
+    </section>
+
+    <section id="view-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
+      <div class="card">
+        <h2>Master effects</h2>
+        <label class="field">Preset <select id="fxPreset"><option value="">Custom</option></select></label>
+        <label class="field">Drive <input id="fx-drive" type="range" min="0" max="1" step="0.01"><output></output></label>
+        <label class="field">Lo-fi crush <input id="fx-crush" type="range" min="0" max="1" step="0.01"><output></output></label>
+        <label class="field">Bass <input id="fx-bass" type="range" min="-12" max="12" step="1"><output></output></label>
+        <label class="field">Mid <input id="fx-mid" type="range" min="-12" max="12" step="1"><output></output></label>
+        <label class="field">Treble <input id="fx-treble" type="range" min="-12" max="12" step="1"><output></output></label>
+        <label class="field">Compressor <input id="fx-comp" type="range" min="0" max="1" step="0.01"><output></output></label>
+        <label class="field">Stereo width <input id="fx-width" type="range" min="0" max="2" step="0.05"><output></output></label>
+        <label class="field">Delay <input id="fx-delay" type="range" min="0" max="1" step="0.01"><output></output></label>
+        <label class="field">Delay repeats <input id="fx-feedback" type="range" min="0" max="0.85" step="0.01"><output></output></label>
+        <label class="field">Delay time <select id="fxDivision"></select></label>
+        <p class="hint">Effects apply to everything you hear and to WAV export. The delay follows the tempo. MIDI files do not store them.</p>
       </div>
     </section>
 
@@ -121,6 +140,7 @@
       <button id="sustain" type="button" class="btn small led" aria-pressed="false">Sustain</button>
       <button id="hide" type="button" class="btn small" aria-pressed="false">Hide keys</button>
     </div>
+    <output id="chordName" class="chord" aria-label="Chord"></output>
     <div id="piano" aria-label="On-screen piano"></div>
   </footer>
 
