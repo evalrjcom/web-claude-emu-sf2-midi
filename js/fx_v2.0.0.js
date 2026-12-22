@@ -1,4 +1,4 @@
-// fx_v1.9.0.js - master effects, shared by live playback and WAV export. Pure DSP.
+// fx_v2.0.0.js - master effects, shared by live playback and WAV export. Pure DSP.
 // Order: drive -> lo-fi -> 3-band EQ -> compressor -> stereo width -> ping-pong delay.
 
 /** name -> [min, max, neutral] */

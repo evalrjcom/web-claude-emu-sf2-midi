@@ -1,4 +1,4 @@
-/* style_v1.9.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
+/* style_v2.0.0.css - 1990s rack sampler: enamel panel, backlit LCDs, lamp buttons. */
 @font-face { font-family: 'Chakra'; font-weight: 400; font-display: swap; src: url('../fonts/chakra-petch-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 600; font-display: swap; src: url('../fonts/chakra-petch-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Chakra'; font-weight: 700; font-display: swap; src: url('../fonts/chakra-petch-latin-700-normal.woff2') format('woff2'); }
@@ -173,43 +173,50 @@ dialog::backdrop { background: rgb(5 6 7 / 70%); }
 body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed; inset: 10px; z-index: 30; display: grid; place-items: center; font-size: 1.4rem; font-weight: 700; border: 3px dashed var(--upper); border-radius: 16px; background: rgb(15 16 18 / 88%); pointer-events: none; }
 
 @media (max-width: 640px) {
-  /* Brand and MIDI share one row; the transport gets the next. */
+  /* 2.0.0: two rows of controls on one 12-column grid; the name is left to screen readers. */
+  .rack { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 5px; padding: 6px 8px; }
+  .transport, .status-strip { display: contents; }
+  .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .status-strip #voices, .status-strip #meter, .status-strip #midiInfo { display: none; }
-  .brand { flex: 1; }
-  .brand h1 { font-size: 1.2rem; }
-  .status-strip { gap: 6px; }
-  .transport { width: 100%; justify-content: space-between; gap: 4px; }
-  .transport .btn { min-height: 38px; padding: 6px 9px; font-size: .8rem; }
-  .transport .btn:not(.led) { min-width: 38px; }
-  .transport .lcd-small { padding: 6px; font-size: .85rem; }
-  #time { min-width: 4.8em; }
-  /* Two tidy rows: rec, play, stop, time / tempo, click, count-in. */
-  .transport { order: 3; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .rack .btn { min-height: 36px; padding: 4px; gap: 4px; font-size: .78rem; white-space: nowrap; }
+  .rack .lcd-small { padding: 6px 4px; font-size: .85rem; text-align: center; }
   .transport .btn:not(.led) { grid-column: span 2; }
-  #time { grid-column: span 6; text-align: center; }
-  .transport .bpm, .transport .btn.led { grid-column: span 4; justify-content: center; }
-  .transport .btn.led { padding: 6px; gap: 4px; white-space: nowrap; }
-  #bars { grid-column: span 4; width: 100%; min-height: 38px; padding: 4px 6px; font-size: .8rem; }
-  #loop { grid-column: span 4; }
+  .transport .btn:not(.led) span { display: none; }
+  #time, .transport .bpm { grid-column: span 3; justify-content: center; }
   .bpm input { text-align: center; }
-  .dock-bar { gap: 5px; flex-wrap: nowrap; }
+  #metronome, #countIn { grid-column: span 3; }
+  #loop, #panic { grid-column: span 2; }
+  #bars { grid-column: span 2; min-width: 0; min-height: 36px; padding: 2px; font-size: .78rem; }
+  #midi { grid-column: 1 / -1; }
+  .dock { padding-top: 6px; }
+  .dock-bar { gap: 5px; flex-wrap: nowrap; margin-bottom: 4px; }
   .dock-bar .btn { padding: 4px 7px; font-size: .78rem; white-space: nowrap; }
   #range { min-width: 0; padding: 5px 7px; font-size: .85rem; }
-  #piano { height: clamp(120px, 19vh, 170px); }
+  #piano { height: clamp(104px, 17vh, 150px); }
   main { padding: 10px; }
-  .tabs { padding-top: 6px; }
-  .transport .btn:not(.led) span { display: none; }
+  .tabs { position: sticky; top: 0; z-index: 4; background: var(--panel); padding-top: 2px; }
   .track { grid-template-columns: 1fr; }
-  .rack { padding-block: 8px; gap: 8px; }
   .sliders label { grid-template-columns: 4.5em 1fr 2.6em; }
 }
-/* Landscape phone: give the space to the keys. */
 @media (max-height: 520px) {
-  .rack { padding-block: 4px; }
-  .status-strip { display: none; }
   .dock-bar { margin-bottom: 4px; }
-  #piano { height: 36vh; }
   .dock-bar .btn { min-height: 28px; }
+  #piano { height: clamp(80px, 26vh, 130px); }
+}
+/* FIX 2.0.0: a phone held sideways had no room left for the page, and no MIDI or Panic button. */
+@media (max-height: 520px) and (min-width: 641px) {
+  .rack { padding-block: 4px; gap: 4px 8px; justify-content: center; }
+  .brand, .status-strip #voices, .status-strip #meter, .status-strip #midiInfo { display: none; }
+  .transport { gap: 4px; justify-content: center; }
+  .rack .btn { min-height: 32px; padding: 3px 9px; font-size: .78rem; }
+  .rack .lcd-small { padding: 4px 8px; font-size: .85rem; }
+  .transport .btn:not(.led) span { display: none; }
+  #bars { min-height: 32px; width: 6.4em; padding: 2px 4px; font-size: .8rem; }
+  .tabs { position: sticky; top: 0; z-index: 4; background: var(--panel); padding-top: 0; }
+  .tabs button { padding-block: 4px; }
+  main { padding-block: 8px; }
+  .dock { padding-top: 4px; }
+  .chord { position: absolute; top: 6px; left: 10px; max-width: 22vw; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 
@@ -234,7 +241,7 @@ body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed
 
 /* Chord name above the keys; the height is fixed so the keyboard never jumps. */
 .chord { display: block; height: 24px; margin-bottom: 4px; text-align: center; font: 1.15rem/24px 'LCD', monospace; color: var(--upper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#view-fx .card { max-width: 520px; }
+#view-fx .card { max-width: 560px; }
 #view-fx .field { grid-template-columns: 8.5em 1fr 3.5em; }
 #view-fx .field select { grid-column: span 2; }
 #view-fx output { font-family: 'LCD', monospace; color: var(--dim); text-align: right; }
@@ -266,3 +273,36 @@ body.dragging::after { content: 'Drop the .sf2 file to load it'; position: fixed
 .prog-list .chords { font: 1rem 'LCD', monospace; color: var(--upper); }
 .prog-list small { color: var(--dim); }
 @media (max-width: 640px) { .tabs { gap: 0; padding-left: 6px; padding-right: 6px; } .tabs button { padding: 8px 6px; flex: 1 0 auto; font-size: .9rem; } }
+
+/* 2.0.0: finish and larger screens */
+.group { border: 0; border-top: 1px solid var(--edge); margin: 0; padding: 8px 0 0; min-width: 0; display: flex; flex-direction: column; align-content: start; gap: 8px; }
+.group legend { padding: 0 8px 0 0; float: left; width: 100%; font-size: .7rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--upper); }
+.empty { text-align: center; padding: 28px 16px; border: 1px dashed var(--edge); border-radius: 9px; }
+.empty p { margin: 6px auto 0; max-width: 34em; color: var(--dim); }
+.empty .actions { justify-content: center; }
+#editor h2 { text-transform: none; letter-spacing: .04em; color: var(--ink); } /* FIX 2.0.0: "Am" was shown as "AM" */
+.tabs button, .btn, .chip, .preset-item, .prog-list button, .chord-bars button { transition: color .12s, border-color .12s, filter .12s; }
+@media (hover: hover) {
+  .btn:hover:not(:disabled), .lcd:hover, .chip:hover { filter: brightness(1.14); }
+  .tabs button:hover { color: var(--ink); }
+  .preset-item:hover, .prog-list button:hover, .chord-bars button:hover { border-color: var(--dim); }
+}
+@media (min-width: 900px) {
+  #view-back { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  #view-back .card { max-width: none; }
+  .prog-list { max-height: max(300px, calc(100dvh - 560px)); }
+  #view-fx .card.fx-card { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; align-items: start; }
+  .fx-card > h2, .fx-card > .hint { grid-column: 1 / -1; }
+}
+.status-strip .btn { color: var(--ink); } /* FIX 2.0.0: Panic looked disabled */
+@media (min-width: 1100px) {
+  /* One row: name, recorder, status. */
+  .rack { flex-wrap: nowrap; }
+  .transport { flex-wrap: nowrap; flex: none; }
+  .status-strip { flex-wrap: nowrap; min-width: 0; }
+}
+@media (min-width: 1100px) and (max-width: 1439px) {
+  .transport .btn { padding-inline: 10px; }
+  .status-strip #meter, .status-strip #midiInfo, .status-strip #voices { display: none; }
+}
+@media (max-height: 520px) { #toast { padding: 5px 10px; font-size: .85rem; } }

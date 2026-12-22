@@ -1,6 +1,6 @@
-// midi_v1.9.0.js - Standard MIDI File reader. The file is untrusted: every length is
+// midi_v2.0.0.js - Standard MIDI File reader. The file is untrusted: every length is
 // bounds-checked and the event count and song length are capped.
-import { MAX_EVENTS, MAX_SECONDS } from './song_v1.9.0.js';
+import { MAX_EVENTS, MAX_SECONDS } from './song_v2.0.0.js';
 
 export const MAX_MIDI_BYTES = 16 * 1024 * 1024;
 const bad = (why) => new Error(`Not a usable MIDI file: ${why}`);

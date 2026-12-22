@@ -1,31 +1,31 @@
-// test_v1.9.0.mjs - run: node --test tests/test_v1.9.0.mjs
+// test_v2.0.0.mjs - run: node --test tests/test_v2.0.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.9.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.9.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.9.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v2.0.0.js';
+import { Synth, Sequencer } from '../js/synth_v2.0.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v2.0.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.9.0.js';
-import { parseMidi } from '../js/midi_v1.9.0.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.9.0.js';
-import { chordNotes, arpNote } from '../js/arp_v1.9.0.js';
-import { CHIPS, createChipFont } from '../js/chips_v1.9.0.js';
-import { PROGRAMS, DRUMS } from '../js/gm_v1.9.0.js';
-import { detectChord } from '../js/chord_v1.9.0.js';
-import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v1.9.0.js';
-import { seekEvents } from '../js/song_v1.9.0.js';
-import { analyzeChord, chordTimeline, chordChart, romanNumeral } from '../js/chord_v1.9.0.js';
-import { lockedNotes, snapNote, spellingFor } from '../js/scale_v1.9.0.js';
-import { PROGRESSIONS, listProgressions, progressionNames, parseNumeral, buildBacking, buildDrums, DRUMS as GROOVES, PATTERNS } from '../js/backing_v1.9.0.js';
-import { delaySeconds } from '../js/fx_v1.9.0.js';
-import { soundingNotes } from '../js/chord_v1.9.0.js';
-import { sanitizeInsert } from '../js/fx_v1.9.0.js';
-import { renderWav } from '../js/render_v1.9.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.9.0.js';
+import { parseManifest } from '../js/download_v2.0.0.js';
+import { parseMidi } from '../js/midi_v2.0.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v2.0.0.js';
+import { chordNotes, arpNote } from '../js/arp_v2.0.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v2.0.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v2.0.0.js';
+import { detectChord } from '../js/chord_v2.0.0.js';
+import { Effects, FX_PRESETS, sanitizeFx } from '../js/fx_v2.0.0.js';
+import { seekEvents } from '../js/song_v2.0.0.js';
+import { analyzeChord, chordTimeline, barChords, chordChart, romanNumeral } from '../js/chord_v2.0.0.js';
+import { lockedNotes, snapNote, spellingFor } from '../js/scale_v2.0.0.js';
+import { PROGRESSIONS, listProgressions, progressionNames, parseNumeral, buildBacking, buildDrums, DRUMS as GROOVES, PATTERNS } from '../js/backing_v2.0.0.js';
+import { delaySeconds } from '../js/fx_v2.0.0.js';
+import { soundingNotes } from '../js/chord_v2.0.0.js';
+import { sanitizeInsert } from '../js/fx_v2.0.0.js';
+import { renderWav } from '../js/render_v2.0.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v2.0.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.9.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v2.0.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -305,7 +305,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.9.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '2.0.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -398,7 +398,7 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.9.0.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v2.0.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
@@ -637,4 +637,10 @@ test('backing and drum tracks are well formed in every style', () => {
     for (const bar of style.bars) for (const row of Object.values(bar)) assert.ok([12, 16].includes(row.length) && /^[.oxX]+$/.test(row), id);
     sound(buildDrums(id, style.bpm, 4), 4 * 240 / style.bpm);
   }
+});
+
+test('2.0.0: a bass note moving to the fifth is still one chord in the chart', () => {
+  const chords = [{ bar: 0, root: 0, suffix: '', label: 'C' }, { bar: 0, root: 0, suffix: '', label: 'C/G' }, { bar: 0, root: 7, suffix: '', label: 'G' }, { bar: 1, root: 7, suffix: '', label: 'G/D' }];
+  assert.deepEqual(barChords(chords, 0), ['C', 'G']);
+  assert.equal(chordChart(chords, 2), '| C G | G/D |');
 });

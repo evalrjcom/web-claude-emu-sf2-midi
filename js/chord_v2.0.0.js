@@ -1,5 +1,5 @@
-// chord_v1.9.0.js - chord naming (root, quality, inversion, degree) and the chord track. Pure.
-import { toNotes } from './edit_v1.9.0.js';
+// chord_v2.0.0.js - chord naming (root, quality, inversion, degree) and the chord track. Pure.
+import { toNotes } from './edit_v2.0.0.js';
 
 const MIXED = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const SHARPS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -127,10 +127,23 @@ export function chordTimeline(tracks, bpm, spelling) {
   return out;
 }
 
+/** The chord names to write in one bar.
+ *  FIX 2.0.0: a bass moving to the fifth showed "C C/G"; only a new root or quality is a new chord. */
+export function barChords(timeline, bar) {
+  const out = [];
+  let last = '';
+  for (const c of timeline) {
+    if (c.bar !== bar) continue;
+    const chord = `${c.root}|${c.suffix}`;
+    if (chord !== last) out.push(c.label);
+    last = chord;
+  }
+  return out;
+}
+
 /** Plain-text chart, four bars to a line. A repeated chord within a bar is written once. */
 export function chordChart(timeline, bars) {
-  const cells = Array.from({ length: bars }, () => []);
-  for (const c of timeline) if (c.bar < bars && cells[c.bar].at(-1) !== c.label) cells[c.bar].push(c.label);
+  const cells = Array.from({ length: bars }, (_, i) => barChords(timeline, i));
   const lines = [];
   for (let i = 0; i < bars; i += 4) lines.push(`| ${cells.slice(i, i + 4).map((c) => c.join(' ') || '%').join(' | ')} |`);
   return lines.join('\n');

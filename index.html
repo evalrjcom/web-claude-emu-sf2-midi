@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- index.html - Web EMU SF2 MIDI v1.9.0 -->
+<!-- index.html - Web EMU SF2 MIDI v2.0.0 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,9 +10,9 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <title>Web EMU SF2 MIDI v1.9.0</title>
-  <link rel="stylesheet" href="css/style_v1.9.0.css">
-  <script type="module" src="js/app_v1.9.0.js"></script>
+  <title>Web EMU SF2 MIDI v2.0.0</title>
+  <link rel="stylesheet" href="css/style_v2.0.0.css">
+  <script type="module" src="js/app_v2.0.0.js"></script>
 </head>
 <body>
   <header class="rack">
@@ -77,7 +77,14 @@
     </section>
 
     <section id="view-tracks" role="tabpanel" aria-labelledby="tab-tracks" hidden>
-      <p id="empty" class="hint">No takes yet. Press Rec, play, then Stop. Record again to layer a new track over it.</p>
+      <div id="empty" class="empty">
+        <h2>No tracks yet</h2>
+        <p>Press Rec, play, then Stop. Record again to layer another track on top.</p>
+        <div class="actions">
+          <button id="goRecord" type="button" class="btn primary">Start recording</button>
+          <button id="goBacking" type="button" class="btn">Build a backing</button>
+        </div>
+      </div>
       <div id="chordTrack" class="chord-track" hidden>
         <div class="chord-head"><h2>Chords</h2><button id="copyChart" type="button" class="btn small">Copy chart</button></div>
         <ol id="chordBars" class="chord-bars"></ol>
@@ -94,20 +101,26 @@
     </section>
 
     <section id="view-fx" role="tabpanel" aria-labelledby="tab-fx" hidden>
-      <div class="card">
+      <div class="card fx-card">
         <h2>Effects</h2>
         <label class="field">Apply to <select id="fxTarget"></select></label>
         <label class="field">Preset <select id="fxPreset"><option value="">Custom</option></select></label>
-        <label class="field">Drive <input id="fx-drive" type="range" min="0" max="1" step="0.01"><output></output></label>
-        <label class="field">Lo-fi crush <input id="fx-crush" type="range" min="0" max="1" step="0.01"><output></output></label>
-        <label class="field">Bass <input id="fx-bass" type="range" min="-12" max="12" step="1"><output></output></label>
-        <label class="field">Mid <input id="fx-mid" type="range" min="-12" max="12" step="1"><output></output></label>
-        <label class="field">Treble <input id="fx-treble" type="range" min="-12" max="12" step="1"><output></output></label>
-        <label class="field">Compressor <input id="fx-comp" type="range" min="0" max="1" step="0.01"><output></output></label>
-        <label class="field">Stereo width <input id="fx-width" type="range" min="0" max="2" step="0.05"><output></output></label>
-        <label class="field">Delay <input id="fx-delay" type="range" min="0" max="1" step="0.01"><output></output></label>
-        <label class="field">Delay repeats <input id="fx-feedback" type="range" min="0" max="0.85" step="0.01"><output></output></label>
-        <label class="field">Delay time <select id="fxDivision"></select></label>
+        <fieldset class="group"><legend>Tone</legend>
+          <label class="field">Drive <input id="fx-drive" type="range" min="0" max="1" step="0.01"><output></output></label>
+          <label class="field">Lo-fi crush <input id="fx-crush" type="range" min="0" max="1" step="0.01"><output></output></label>
+          <label class="field">Bass <input id="fx-bass" type="range" min="-12" max="12" step="1"><output></output></label>
+          <label class="field">Mid <input id="fx-mid" type="range" min="-12" max="12" step="1"><output></output></label>
+          <label class="field">Treble <input id="fx-treble" type="range" min="-12" max="12" step="1"><output></output></label>
+        </fieldset>
+        <fieldset class="group"><legend>Dynamics and space</legend>
+          <label class="field">Compressor <input id="fx-comp" type="range" min="0" max="1" step="0.01"><output></output></label>
+          <label class="field">Stereo width <input id="fx-width" type="range" min="0" max="2" step="0.05"><output></output></label>
+        </fieldset>
+        <fieldset class="group"><legend>Delay</legend>
+          <label class="field">Delay <input id="fx-delay" type="range" min="0" max="1" step="0.01"><output></output></label>
+          <label class="field">Delay repeats <input id="fx-feedback" type="range" min="0" max="0.85" step="0.01"><output></output></label>
+          <label class="field">Delay time <select id="fxDivision"></select></label>
+        </fieldset>
         <p class="hint">Master effects the whole mix; a part or track has its own effects on top. Both are in WAV export. The delay follows the tempo. MIDI files do not store them.</p>
       </div>
     </section>

@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.9.0
+# Web EMU SF2 MIDI - User Guide v2.0.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -86,12 +86,14 @@ In Layer or Split, each part can use its own source, for example a SoundFont pia
 - **Computer keys**: `Z`-`M` lower octave, `Q`-`P` upper, `←` `→` change octave, `Space` sustain.
 - **Touch piano**: multi-touch and glide; lower on a key is louder.
 - **Panic** silences everything and resets controllers.
+- **Screens**: on a phone the controls take two rows; held sideways, they take one and the keys shrink, so the page stays visible.
+- **Tabs**: with a keyboard, `←` `→` `Home` `End` move between tabs while one is focused.
 
 ## Chord display
 The name of what you are playing shows above the keys, with its position: `C/E · 1st inversion` (the part after the slash is the lowest note). Notes held by the sustain pedal count, drum parts do not, and during playback it follows your tracks. It knows triads, sixths, sevenths, altered sevenths, ninths, elevenths and thirteenths. A set with no common name is listed note by note. With scale lock on, the degree in the key is added (`· vi7`) and notes are spelled with flats or sharps to suit the key.
 
 ## Chord track
-The **Tracks** tab lists the chords of your recorded tracks bar by bar, up to two per bar. It updates when notes, mutes, tempo or key change. Tap a bar to move the playback head there, and use **Copy chart** to copy it as text. Drum and muted tracks are ignored, and brief passing notes are left out. It is worked out from the notes, so treat busy passages as a best guess; it assumes 4/4.
+The **Tracks** tab lists the chords of your recorded tracks bar by bar, up to two per bar. A bass note that only moves within the same chord is not listed again. It updates when notes, mutes, tempo or key change. Tap a bar to move the playback head there, and use **Copy chart** to copy it as text. Drum and muted tracks are ignored, and brief passing notes are left out. It is worked out from the notes, so treat busy passages as a best guess; it assumes 4/4.
 
 ## Backing: progressions, bass and drums
 Open the **Backing** tab. Pick a key and a progression; filter by **Mode** or **Section** (verse, pre-chorus, chorus, bridge, full forms such as 12-bar blues). The list is ordered by how common each progression is, most common first, and **Order** reverses it. That ranking is an estimate, not chart data.
@@ -142,7 +144,8 @@ Press **Edit** on a track.
 - Tap an empty spot to add a note; drag empty space to scroll.
 - **Quantize** moves every note start onto the chosen grid, using the current BPM.
 - Arrow buttons or keys nudge the selected note; **Delete** removes it. **Undo** and **Redo** work here.
-- **Save** applies the changes (with one more Undo), **Cancel** discards them.
+- **Save** applies the changes (with one more Undo), **Cancel** discards them. After a change, Cancel or `Esc` asks first: **Discard changes?**
+- An edited backing track counts as your own, so adding a new backing keeps it (and adds beside it; delete or mute it if you do not want both).
 
 ## Offline and installing
 After one online visit the app opens without a connection. Use your browser's **Install** or

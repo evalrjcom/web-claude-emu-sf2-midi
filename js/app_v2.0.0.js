@@ -1,23 +1,23 @@
-// app_v1.9.0.js - controller: audio engine, SoundFont loading, input routing
+// app_v2.0.0.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v1.9.0.js';
-import { analyzeChord, chordTimeline, chordChart, romanNumeral, pitchNames, soundingNotes } from './chord_v1.9.0.js';
-import { SCALE_NAMES, inScale, lockedNotes, spellingFor } from './scale_v1.9.0.js';
-import { FX_LIMITS, FX_PRESETS, DELAY_DIVISIONS, sanitizeFx, sanitizeInsert, insertParams, delaySeconds } from './fx_v1.9.0.js';
-import { parseSF2, findPreset } from './sf2_v1.9.0.js';
-import { SECTIONS, PATTERNS, DRUMS, listProgressions, progressionNames, PROGRESSIONS, buildBacking, buildDrums } from './backing_v1.9.0.js';
-import { allocChannel, toEngineEvents, seekEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.9.0.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.9.0.js';
-import { Piano, noteName } from './keyboard_v1.9.0.js';
-import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.9.0.js';
-import { dbGet, dbSet, dbDelete } from './store_v1.9.0.js';
-import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.9.0.js';
-import { foldLoop, clipToLoop } from './edit_v1.9.0.js';
-import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.9.0.js';
-import { RollEditor } from './editor_v1.9.0.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.9.0.js';
+import { CHIPS, CHIP_GROUPS, createChipFont } from './chips_v2.0.0.js';
+import { analyzeChord, chordTimeline, barChords, chordChart, romanNumeral, pitchNames, soundingNotes } from './chord_v2.0.0.js';
+import { SCALE_NAMES, inScale, lockedNotes, spellingFor } from './scale_v2.0.0.js';
+import { FX_LIMITS, FX_PRESETS, DELAY_DIVISIONS, sanitizeFx, sanitizeInsert, insertParams, delaySeconds } from './fx_v2.0.0.js';
+import { parseSF2, findPreset } from './sf2_v2.0.0.js';
+import { SECTIONS, PATTERNS, DRUMS, listProgressions, progressionNames, PROGRESSIONS, buildBacking, buildDrums } from './backing_v2.0.0.js';
+import { allocChannel, toEngineEvents, seekEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v2.0.0.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v2.0.0.js';
+import { Piano, noteName } from './keyboard_v2.0.0.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v2.0.0.js';
+import { dbGet, dbSet, dbDelete } from './store_v2.0.0.js';
+import { parseMidi, MAX_MIDI_BYTES } from './midi_v2.0.0.js';
+import { foldLoop, clipToLoop } from './edit_v2.0.0.js';
+import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v2.0.0.js';
+import { RollEditor } from './editor_v2.0.0.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v2.0.0.js';
 
-const VERSION = '1.9.0';
+const VERSION = '2.0.0';
 const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
@@ -61,7 +61,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.9.0.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v2.0.0.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -216,7 +216,7 @@ let barCount = 0;
 let chordInputs = []; // what the chord track on screen was worked out from
 function renderChordTrack() {
   const { key, scale } = state.setup;
-  // 1.9.0: recalculate only when notes, tempo or key change. Every edit makes a new
+  // 2.0.0: recalculate only when notes, tempo or key change. Every edit makes a new
   // events array, so comparing references is enough.
   const inputs = [bpm(), key, scale, ...state.tracks.flatMap((t) => [t.events, t.muted, t.channel])];
   if (inputs.length === chordInputs.length && inputs.every((v, i) => v === chordInputs[i])) return;
@@ -227,8 +227,7 @@ function renderChordTrack() {
   barCount = Math.max(barCount, (timeline.at(-1)?.bar ?? -1) + 1);
   $('chordTrack').hidden = !timeline.length;
   const cells = Array.from({ length: barCount }, (_, i) => {
-    const names = [];
-    for (const c of timeline) if (c.bar === i && names.at(-1) !== c.label) names.push(c.label);
+    const names = barChords(timeline, i);
     const cell = el('button');
     cell.type = 'button';
     cell.dataset.bar = i + 1;
@@ -1451,7 +1450,7 @@ function renderTracks() {
     const li = el('li', `track${track.muted ? ' muted' : ''}`);
     const info = el('div');
     const notes = track.events.filter((e) => (e.d[0] & 0xf0) === 0x90).length;
-    info.append(el('div', 'title', track.name), el('div', 'meta', `CH ${track.channel + 1} · ${notes} ${notes === 1 ? 'NOTE' : 'NOTES'} · ${trackDuration(track).toFixed(1)}S${own(track.source) ? ` · ${sourceName(track.source)}` : ''}${track.fx ? ` · FX ${track.fx.preset || 'custom'}` : ''}`));
+    info.append(el('div', 'title', track.name), el('div', 'meta', `CH ${track.channel + 1} · ${notes} ${notes === 1 ? 'NOTE' : 'NOTES'} · ${trackDuration(track).toFixed(1)} SEC${own(track.source) ? ` · ${sourceName(track.source)}` : ''}${track.fx ? ` · FX ${track.fx.preset || 'custom'}` : ''}`));
     const lane = el('div', 'lane');
     const canvas = el('canvas');
     canvas.setAttribute('aria-hidden', 'true');
@@ -1482,10 +1481,11 @@ function editTrack(track) {
   stopTransport();
   releaseKeys();
   editor.open(track, bpm(), (events) => {
-    const before = track.events;
-    const apply = (next) => { stopTransport(); track.events = next; tracksChanged(); };
-    apply(events);
-    status('Track updated', { label: 'Undo', action: () => apply(before) });
+    const before = track.events, gen = track.gen;
+    // FIX 2.0.0: an edited backing track is now yours, so the next "Add" no longer replaces it.
+    const apply = (next, kind) => { stopTransport(); track.events = next; track.gen = kind; tracksChanged(); };
+    apply(events, undefined);
+    status('Track updated', { label: 'Undo', action: () => apply(before, gen) });
   });
 }
 
@@ -1561,7 +1561,7 @@ async function saveWav(tracks, stem) {
     discard();
     return fail(`WAV not saved: a take's SoundFont could not be loaded (${err.message})`);
   }
-  const worker = new Worker(new URL('./render-worker_v1.9.0.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./render-worker_v2.0.0.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
   const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; if (error) discard(); status(message, { error }); };
@@ -1740,9 +1740,28 @@ function wireBacking() {
 function showTab(tab) {
   for (const t of document.querySelectorAll('[role=tab]')) {
     t.setAttribute('aria-selected', String(t === tab));
+    t.tabIndex = t === tab ? 0 : -1;
     $(t.getAttribute('aria-controls')).hidden = t !== tab;
   }
   drawTracks();
+}
+
+/** 2.0.0: arrows, Home and End move between tabs (and do not shift the keyboard octave). */
+function wireTabs() {
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  for (const t of tabs) t.tabIndex = t.getAttribute('aria-selected') === 'true' ? 0 : -1;
+  document.querySelector('[role=tablist]').addEventListener('keydown', (e) => {
+    const at = tabs.indexOf(e.target);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (at < 0 || to === undefined) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
+  });
+  $('goRecord').addEventListener('click', () => $('record').click());
+  $('goBacking').addEventListener('click', () => $('tab-back').click());
 }
 
 function toggle(id, onChange) {
@@ -1756,6 +1775,7 @@ function toggle(id, onChange) {
 const openFile = (file) => (/\.(mid|midi|kar)$/i.test(file.name) ? importMidi(file) : loadFile(file));
 
 function wire() {
+  wireTabs();
   $('file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) { startAudio(); loadFile(f); } e.target.value = ''; });
   const isFile = (e) => e.dataTransfer?.types.includes('Files');
   addEventListener('dragover', (e) => { if (isFile(e)) { e.preventDefault(); document.body.classList.add('dragging'); } });
@@ -1857,7 +1877,7 @@ async function main() {
   if (state.restoreFailed) fail('Saved takes could not be read. Reload to try again.');
   state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
   await loadManifest();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.9.0.js').catch(() => {}); // offline use is optional
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v2.0.0.js').catch(() => {}); // offline use is optional
   if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 

@@ -1,32 +1,32 @@
-# Web EMU SF2 MIDI - Developer Guide v1.9.0
+# Web EMU SF2 MIDI - Developer Guide v2.0.0
 
 ## Layout
 | File | Role |
 |---|---|
-| `js/sf2_v1.9.0.js` | SF2 parser and zone/region resolution |
-| `js/synth_v1.9.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
-| `js/worklet_v1.9.0.js` | Real-time AudioWorklet wrapper |
-| `js/render_v1.9.0.js`, `render-worker_v1.9.0.js` | Offline WAV bounce in a Worker |
-| `js/song_v1.9.0.js` | Track model, MIDI writer, WAV encoder |
-| `js/app_v1.9.0.js` | Controller: audio, loading, input routing, recording, export |
-| `js/store_v1.9.0.js` | IndexedDB: `tracks` and `font` records |
-| `js/midi_v1.9.0.js` | Standard MIDI File reader (untrusted input) |
-| `js/edit_v1.9.0.js` | Note pairing, quantize, loop folding and clipping |
-| `js/editor_v1.9.0.js` | Piano-roll dialog |
-| `js/arp_v1.9.0.js` | Chord shapes and arpeggio order |
-| `js/chord_v1.9.0.js` | Chord analysis, chord track and text chart (pure) |
-| `js/backing_v1.9.0.js` | Progression library, backing patterns, drum grooves (pure) |
-| `js/scale_v1.9.0.js` | Scale lock, diatonic chords and key spelling (pure) |
-| `js/fx_v1.9.0.js` | Master effects DSP, presets and limits (pure) |
-| `sw_v1.9.0.js` | Offline cache; its `SHELL` list must name every app file |
-| `js/download_v1.9.0.js` | Font downloads, split-part joining, cache, manifest validation |
+| `js/sf2_v2.0.0.js` | SF2 parser and zone/region resolution |
+| `js/synth_v2.0.0.js` | Voices, envelopes, LFOs, filter, modulators, effects, `Sequencer` |
+| `js/worklet_v2.0.0.js` | Real-time AudioWorklet wrapper |
+| `js/render_v2.0.0.js`, `render-worker_v2.0.0.js` | Offline WAV bounce in a Worker |
+| `js/song_v2.0.0.js` | Track model, MIDI writer, WAV encoder |
+| `js/app_v2.0.0.js` | Controller: audio, loading, input routing, recording, export |
+| `js/store_v2.0.0.js` | IndexedDB: `tracks` and `font` records |
+| `js/midi_v2.0.0.js` | Standard MIDI File reader (untrusted input) |
+| `js/edit_v2.0.0.js` | Note pairing, quantize, loop folding and clipping |
+| `js/editor_v2.0.0.js` | Piano-roll dialog |
+| `js/arp_v2.0.0.js` | Chord shapes and arpeggio order |
+| `js/chord_v2.0.0.js` | Chord analysis, chord track and text chart (pure) |
+| `js/backing_v2.0.0.js` | Progression library, backing patterns, drum grooves (pure) |
+| `js/scale_v2.0.0.js` | Scale lock, diatonic chords and key spelling (pure) |
+| `js/fx_v2.0.0.js` | Master effects DSP, presets and limits (pure) |
+| `sw_v2.0.0.js` | Offline cache; its `SHELL` list must name every app file |
+| `js/download_v2.0.0.js` | Font downloads, split-part joining, cache, manifest validation |
 | `soundfonts/FluidR3_GM/` | Default font in parts (from Ubuntu `fluid-soundfont-gm` 3.1) plus its licence |
-| `js/parts_v1.9.0.js` | Single/layer/split routing and channel assignment (pure) |
-| `js/keyboard_v1.9.0.js` | On-screen piano |
-| `js/views_v1.9.0.js` | Preset browser, track piano roll, toasts |
+| `js/parts_v2.0.0.js` | Single/layer/split routing and channel assignment (pure) |
+| `js/keyboard_v2.0.0.js` | On-screen piano |
+| `js/views_v2.0.0.js` | Preset browser, track piano roll, toasts |
 | `fonts/` | Self-hosted Chakra Petch and Share Tech Mono (SIL OFL 1.1, licences alongside) |
-| `tools/make_demo_sf2_v1.9.0.mjs` | Regenerates the demo SoundFont |
-| `tests/test_v1.9.0.mjs` | Node tests |
+| `tools/make_demo_sf2_v2.0.0.mjs` | Regenerates the demo SoundFont |
+| `tests/test_v2.0.0.mjs` | Node tests |
 
 Live playback and export share `Synth`, so they sound the same (apart from sample rate).
 
@@ -47,6 +47,9 @@ Live playback and export share `Synth`, so they sound the same (apart from sampl
 ## Chord track
 `chordTimeline` is derived from the tracks on demand, so nothing extra is stored. It is recalculated only when tempo, key or a track's events array, mute or channel changes, so never mutate `track.events` in place. It reads half-bar windows, extends notes by the pedal, and drops the weakest pitch class until a chord matches.
 
+## Layout sizes
+Styles cover four cases: phones (up to 640px wide, header on a 12-column grid), short landscape screens (up to 520px high), wide screens (900px: two-column Effects and Backing) and 1100px (one-row header). Saving an edited generated track clears `track.gen`, and Undo restores it.
+
 ## Backing
 `PROGRESSIONS` is ordered by estimated popularity, and the list position is the rank. To add one, append a `numerals|sections` line at the right place; the tests check that it parses and is unique. Drum grooves are one row per instrument and bar (16 steps, or 12 for triplet feels). Generated tracks carry `gen` (`chords`, `bass`, `drums`) so that adding again replaces them.
 
@@ -55,7 +58,7 @@ The head is `state.cursor` in seconds. `seekEvents` drops notes before it and re
 
 ## Sound chips
 
-`gm_v1.9.0.js` holds one patch row per GM program and per drum key. `chips_v1.9.0.js` turns a row into a `ChipVoice`, which has the same interface as the SoundFont voice, so the synth, worklet and WAV renderer need no special cases beyond creating the font (`createChipFont`). To add a chip: add it to `CHIPS` and `LEVEL`, and give `oscillator()` a branch. The tests then play every program and drum on it.
+`gm_v2.0.0.js` holds one patch row per GM program and per drum key. `chips_v2.0.0.js` turns a row into a `ChipVoice`, which has the same interface as the SoundFont voice, so the synth, worklet and WAV renderer need no special cases beyond creating the font (`createChipFont`). To add a chip: add it to `CHIPS` and `LEVEL`, and give `oscillator()` a branch. The tests then play every program and drum on it.
 
 ## Sound sources
 

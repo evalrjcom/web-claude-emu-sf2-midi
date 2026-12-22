@@ -1,7 +1,7 @@
-// backing_v1.9.0.js - chord progression library, backing patterns and drum grooves.
+// backing_v2.0.0.js - chord progression library, backing patterns and drum grooves.
 // Pure functions; they produce ordinary track events [{t, d:[status, d1, d2]}].
-import { pitchNames } from './chord_v1.9.0.js';
-import { spellingFor } from './scale_v1.9.0.js';
+import { pitchNames } from './chord_v2.0.0.js';
+import { spellingFor } from './scale_v2.0.0.js';
 
 export const SECTIONS = Object.freeze({ all: 'All sections', verse: 'Verse', pre: 'Pre-chorus', chorus: 'Chorus', bridge: 'Bridge', form: 'Full forms' });
 

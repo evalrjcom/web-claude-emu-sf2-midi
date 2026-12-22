@@ -1,6 +1,6 @@
-// render_v1.9.0.js - offline bounce of tracks to WAV chunks (used by the worker and tests).
-import { Synth, Sequencer } from './synth_v1.9.0.js';
-import { MAX_SECONDS, toEngineEvents, trackDuration, wavHeader, encodeBlock } from './song_v1.9.0.js';
+// render_v2.0.0.js - offline bounce of tracks to WAV chunks (used by the worker and tests).
+import { Synth, Sequencer } from './synth_v2.0.0.js';
+import { MAX_SECONDS, toEngineEvents, trackDuration, wavHeader, encodeBlock } from './song_v2.0.0.js';
 
 const SIZE = 4096;
 const MAX_TAIL = 30; // seconds of release/reverb after the last event

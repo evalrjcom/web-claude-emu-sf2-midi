@@ -1,4 +1,4 @@
-"""browser_v1.9.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.9.0.py
+"""browser_v2.0.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v2.0.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -283,7 +283,7 @@ def run(p, profile):
     page.select_option('#fxTarget', 'track0'); check(page.input_value('#fxPreset') == 'Lo-fi', 'track effect restored')
     page.select_option('#fxPreset', 'Off'); page.select_option('#fxTarget', 'part0'); page.select_option('#fxPreset', 'Off'); page.click('#tab-play')
 
-    # 1.9.0 regressions
+    # 2.0.0 regressions
     def take(*ns, seconds=1.0):
         page.click('#record'); time.sleep(0.2)
         for n in ns: page.evaluate(f'midi(0x90, {n}, 90)')
@@ -359,6 +359,20 @@ def run(p, profile):
     if os.environ.get('SHOTS'):
         page.screenshot(path=f"{os.environ['SHOTS']}/editor.png")
     page.click('#edCancel')
+
+    # 2.0.0: unsaved edits need a second request; an edited backing track is no longer replaced
+    page.click('.track button:text-is("Edit")'); time.sleep(0.3)
+    page.click('#edZoomOut'); page.locator('#editor canvas').click(position={'x': 120, 'y': 40}); time.sleep(0.2)
+    page.keyboard.press('Escape'); time.sleep(0.2)
+    check(page.locator('#editor[open]').count() == 1 and 'Discard' in text('#edCancel'), 'Escape asks before discarding edits')
+    page.click('#edCancel')
+    check(page.locator('#editor[open]').count() == 0, 'a second request discards')
+    page.click('#tab-play'); page.focus('#tab-play'); page.keyboard.press('ArrowRight')
+    check(page.get_attribute('#tab-tracks', 'aria-selected') == 'true', 'arrow keys move between tabs')
+    page.set_viewport_size({'width': 844, 'height': 390}); time.sleep(0.4)
+    check(page.evaluate("document.querySelector('.dock').offsetTop - document.querySelector('.tabs').getBoundingClientRect().bottom") >= 80, 'a sideways phone still shows the page')
+    check(page.locator('#panic').is_visible(), 'Panic is reachable on a sideways phone')
+    page.set_viewport_size({'width': 390, 'height': 844}); time.sleep(0.3)
 
     # offline: everything needed must come from the caches
     page.evaluate('navigator.serviceWorker.ready.then(() => true)')

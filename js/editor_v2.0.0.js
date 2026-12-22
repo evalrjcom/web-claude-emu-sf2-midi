@@ -1,8 +1,8 @@
-// editor_v1.9.0.js - piano-roll editor in a dialog. Drag a note to move it, drag its
+// editor_v2.0.0.js - piano-roll editor in a dialog. Drag a note to move it, drag its
 // right edge to resize, tap empty space to add, drag empty space to scroll.
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, gridSeconds, MIN_NOTE } from './edit_v1.9.0.js';
-import { noteName } from './keyboard_v1.9.0.js';
-import { MAX_SECONDS } from './song_v1.9.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, gridSeconds, MIN_NOTE } from './edit_v2.0.0.js';
+import { noteName } from './keyboard_v2.0.0.js';
+import { MAX_SECONDS } from './song_v2.0.0.js';
 
 const ROW = 16;     // px per semitone
 const KEYS = 36;    // width of the note-name column
@@ -20,7 +20,9 @@ export class RollEditor {
     this.drag = null;
     const click = (id, fn) => this.q(id).addEventListener('click', fn);
     click('#edSave', () => this.close(true));
-    click('#edCancel', () => this.close(false));
+    click('#edCancel', () => { if (this.mayDiscard()) this.close(false); });
+    // FIX 2.0.0: Escape (or the Android back gesture) threw away every edit without asking.
+    dialog.addEventListener('cancel', (e) => { if (!this.mayDiscard()) e.preventDefault(); });
     click('#edQuantize', () => this.commit(tidyNotes(quantizeNotes(this.notes, this.step()))));
     click('#edUndo', () => this.travel(this.undo, this.redo));
     click('#edRedo', () => this.travel(this.redo, this.undo));
@@ -53,6 +55,7 @@ export class RollEditor {
     const pitches = notes.map((n) => n.note);
     const mid = pitches.length ? (pitches.reduce((a, b) => Math.max(a, b)) + pitches.reduce((a, b) => Math.min(a, b))) / 2 : 60;
     this.q('h2').textContent = `Edit ${track.name}`;
+    this.disarm();
     this.dialog.showModal();
     this.top = mid + this.canvas.clientHeight / ROW / 2;
     this.draw();
@@ -64,6 +67,19 @@ export class RollEditor {
     this.dialog.close();
   }
 
+  /** True when there is nothing to lose, or this is the second request. */
+  mayDiscard() {
+    if (!this.changed || this.armed) return true;
+    this.armed = true;
+    this.q('#edCancel').textContent = 'Discard changes?';
+    return false;
+  }
+
+  disarm() {
+    this.armed = false;
+    this.q('#edCancel').textContent = 'Cancel';
+  }
+
   step() { return gridSeconds(this.q('#edGrid').value, this.bpm); }
 
   commit(notes, sel = null) {
@@ -73,6 +89,7 @@ export class RollEditor {
     this.notes = notes;
     this.sel = sel;
     this.changed = true;
+    this.disarm();
     this.draw();
   }
 
@@ -82,6 +99,7 @@ export class RollEditor {
     this.notes = from.pop();
     this.sel = null;
     this.changed = true;
+    this.disarm();
     this.draw();
   }
 

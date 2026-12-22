@@ -1,8 +1,8 @@
-// chips_v1.9.0.js - sound chip emulation. Each chip plays the full General MIDI set from
+// chips_v2.0.0.js - sound chip emulation. Each chip plays the full General MIDI set from
 // the shared patch table, using only the waveforms, operators, volume steps and noise
 // that the hardware style offers. Not cycle accurate, and polyphony is not limited
 // to the original chip's few channels.
-import { PROGRAMS, DRUMS } from './gm_v1.9.0.js';
+import { PROGRAMS, DRUMS } from './gm_v2.0.0.js';
 
 /** Menu groups. The keys are stored with the user's choice, so never rename one. */
 export const CHIP_GROUPS = Object.freeze({

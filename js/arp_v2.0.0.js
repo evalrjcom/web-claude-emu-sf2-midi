@@ -1,4 +1,4 @@
-// arp_v1.9.0.js - chord shapes and arpeggio order. Pure functions.
+// arp_v2.0.0.js - chord shapes and arpeggio order. Pure functions.
 export const CHORDS = Object.freeze({
   off: [0], octave: [0, 12], fifth: [0, 7], major: [0, 4, 7], minor: [0, 3, 7], sus4: [0, 5, 7],
   dom7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], min7: [0, 3, 7, 10],
