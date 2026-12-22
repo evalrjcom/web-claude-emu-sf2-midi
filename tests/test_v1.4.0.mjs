@@ -1,20 +1,22 @@
-// test_v1.3.0.mjs - run: node --test tests/test_v1.3.0.mjs
+// test_v1.4.0.mjs - run: node --test tests/test_v1.4.0.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.3.0.js';
-import { Synth, Sequencer } from '../js/synth_v1.3.0.js';
-import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.3.0.js';
+import { parseSF2, SF2Error, regionsFor, findPreset } from '../js/sf2_v1.4.0.js';
+import { Synth, Sequencer } from '../js/synth_v1.4.0.js';
+import { allocChannel, buildMidi, sanitizeTracks, toEngineEvents, wavHeader } from '../js/song_v1.4.0.js';
 import { createHash } from 'node:crypto';
-import { parseManifest } from '../js/download_v1.3.0.js';
-import { parseMidi } from '../js/midi_v1.3.0.js';
-import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.3.0.js';
-import { chordNotes, arpNote } from '../js/arp_v1.3.0.js';
-import { renderWav } from '../js/render_v1.3.0.js';
-import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.3.0.js';
+import { parseManifest } from '../js/download_v1.4.0.js';
+import { parseMidi } from '../js/midi_v1.4.0.js';
+import { toNotes, fromNotes, tidyNotes, quantizeNotes, foldLoop, clipToLoop } from '../js/edit_v1.4.0.js';
+import { chordNotes, arpNote } from '../js/arp_v1.4.0.js';
+import { CHIPS, createChipFont } from '../js/chips_v1.4.0.js';
+import { PROGRAMS, DRUMS } from '../js/gm_v1.4.0.js';
+import { renderWav } from '../js/render_v1.4.0.js';
+import { defaultSetup, routeKey, drumClash, liveChannels, sanitizeSetup, bendRangeMessages, trackRpn } from '../js/parts_v1.4.0.js';
 
 const root = new URL('../', import.meta.url);
-const file = readFileSync(new URL('soundfonts/emu_demo_v1.3.0.sf2', root));
+const file = readFileSync(new URL('soundfonts/emu_demo_v1.4.0.sf2', root));
 const load = () => parseSF2(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
 const SR = 44100;
 
@@ -294,7 +296,7 @@ test('every versioned reference matches', () => {
     for (const name of readdirSync(new URL(`${dir}/`, root))) {
       if (!/\.(js|mjs|py|yml|html|css|md|json|webmanifest)$/.test(name)) continue;
       const text = readFileSync(new URL(`${dir}/${name}`, root), 'utf8');
-      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.3.0', `${dir}/${name}: ${m[0]}`);
+      for (const m of text.matchAll(/(?:_v|\bv|VERSION = '|"version": ")(\d+\.\d+\.\d+)/g)) assert.equal(m[1], '1.4.0', `${dir}/${name}: ${m[0]}`);
     }
   }
 });
@@ -387,8 +389,70 @@ test('the region cache returns the same answer every time', () => {
 });
 
 test('the offline shell lists files that exist, and every script', () => {
-  const sw = readFileSync(new URL('sw_v1.3.0.js', root), 'utf8');
+  const sw = readFileSync(new URL('sw_v1.4.0.js', root), 'utf8');
   const listed = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const file of listed) if (file !== './') readFileSync(new URL(file, root));
   for (const name of readdirSync(new URL('js/', root))) assert.ok(listed.includes(`js/${name}`), name);
+});
+
+function chipSynth(chip) {
+  const s = new Synth(SR);
+  s.setFont(createChipFont(chip));
+  s.reverbLevel = 0; s.chorusLevel = 0;
+  return s;
+}
+
+test('the patch table covers General MIDI', () => {
+  assert.equal(PROGRAMS.length, 128);
+  assert.equal(new Set(PROGRAMS.map((p) => p[0])).size, 128);
+  assert.deepEqual(Object.keys(DRUMS).map(Number), Array.from({ length: 47 }, (_, i) => 35 + i));
+  assert.throws(() => createChipFont('__proto__'));
+});
+
+for (const chip of Object.keys(CHIPS)) {
+  test(`${chip}: every program and drum sounds, stays in range and ends`, () => {
+    const bad = [];
+    const play = (bank, program, note, seconds) => {
+      const s = chipSynth(chip);
+      s.setPreset(0, bank, program);
+      s.send([0x90, note, 100]);
+      const { L, peak } = run(s, seconds);
+      if (!(L.every(Number.isFinite) && peak > 0.005 && peak <= 1)) bad.push(`${bank}:${program}:${note} peak ${peak}`);
+      s.send([0x80, note, 0]);
+      run(s, 2.5);
+      if (s.activeVoices) bad.push(`${bank}:${program}:${note} never ends`);
+    };
+    // Slow attacks (pads, sea shore) need longer than a moment to be heard.
+    PROGRAMS.forEach((p, program) => play(0, program, 60, Math.min(0.6, p[2] + 0.1)));
+    for (const key of Object.keys(DRUMS)) play(128, 0, Number(key), 0.1);
+    assert.deepEqual(bad, []);
+  });
+
+  test(`${chip}: A4 is in tune and the pitch wheel bends it`, () => {
+    const pitch = (bend) => {
+      const s = chipSynth(chip);
+      s.setPreset(0, 0, 80);
+      s.send([0xe0, 0, bend]);
+      s.send([0x90, 69, 100]);
+      const { L } = run(s, 1.1);
+      let n = 0;
+      for (let i = SR * 0.1; i < SR * 1.1; i++) if (L[i - 1] <= 0 && L[i] > 0) n++;
+      return n;
+    };
+    assert.ok(Math.abs(pitch(64) - 440) <= 3, `${pitch(64)} Hz`);
+    assert.ok(Math.abs(pitch(127) - 494) <= 4, `${pitch(127)} Hz`);
+  });
+}
+
+test('chips sound different from each other, and export to WAV', () => {
+  const sounds = new Set(Object.keys(CHIPS).map((chip) => {
+    const s = chipSynth(chip);
+    s.send([0x90, 60, 100]);
+    return run(s, 0.1).L.slice(2000, 2040).join();
+  }));
+  assert.equal(sounds.size, Object.keys(CHIPS).length);
+  const tracks = [{ name: 'a', channel: 0, bank: 0, program: 0, muted: false, events: [{ t: 0, d: [0x90, 60, 100] }, { t: 0.3, d: [0x80, 60, 0] }] }];
+  const [header, ...blocks] = renderWav(createChipFont('nes'), tracks, { sampleRate: SR });
+  assert.equal(header.length, 44);
+  assert.ok(blocks.some((b) => b.some((x) => x !== 0)));
 });

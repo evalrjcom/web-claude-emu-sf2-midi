@@ -1,4 +1,4 @@
-"""browser_v1.3.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.3.0.py
+"""browser_v1.4.0.py - end-to-end checks in Chromium.  Run: python3 tests/browser_v1.4.0.py
 Needs `pip install playwright` and `playwright install chromium` (or set CHROME=/path)."""
 import os, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -143,6 +143,25 @@ def run(p, profile):
     until(lambda: 'My  Font' in text('#fontBtn'), 'own font loads')
     time.sleep(0.5); page.reload()
     until(lambda: 'My  Font' in text('#fontBtn'), 'own font restored after reload')
+
+    # sound chips: full GM set, export, and restore
+    page.click('#tab-setup'); page.select_option('#chip', 'nes')
+    until(lambda: '2A03' in text('#fontBtn') and '129' in text('#fontBtn'), 'NES chip loads with the full set')
+    page.click('#tab-play'); page.keyboard.down('KeyQ'); until(lambda: voices() > 0, 'chip plays live'); page.keyboard.up('KeyQ')
+    page.click('#tab-tracks')
+    with page.expect_download(timeout=60000) as info:
+        page.click('#saveWav')
+    chip_wav = Path(profile) / 'chip.wav'
+    info.value.save_as(chip_wav)
+    check(any(chip_wav.read_bytes()[44:]), 'chip WAV export has audio')
+    page.reload()
+    until(lambda: '2A03' in text('#fontBtn'), 'chip restored after reload')
+    for chip in ['opl3', 'opn2', 'sid', 'gb', 'psg', 'scc']:
+        page.click('#tab-setup'); page.select_option('#chip', chip); page.click('#tab-tracks'); page.click('#play')
+        until(lambda: voices() > 0, f'{chip} plays the recorded take'); page.click('#stop')
+    page.click('#tab-setup'); page.set_input_files('#file', font)
+    until(lambda: 'My  Font' in text('#fontBtn'), 'back to a SoundFont')
+    time.sleep(0.5)
 
     # phone layout
     for width, height in [(390, 844), (360, 780), (844, 390)]:

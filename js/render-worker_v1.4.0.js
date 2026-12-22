@@ -1,9 +1,10 @@
-// render-worker_v1.3.0.js - WAV export off the UI and audio threads. Audio is written
+// render-worker_v1.4.0.js - WAV export off the UI and audio threads. Audio is written
 // to disk as it renders: into the file the user chose, else into private browser
 // storage (OPFS), and only as a last resort into memory.
-import { parseSF2 } from './sf2_v1.3.0.js';
-import { renderBlocks } from './render_v1.3.0.js';
-import { wavHeader } from './song_v1.3.0.js';
+import { createChipFont } from './chips_v1.4.0.js';
+import { parseSF2 } from './sf2_v1.4.0.js';
+import { renderBlocks } from './render_v1.4.0.js';
+import { wavHeader } from './song_v1.4.0.js';
 
 const FLUSH = 1 << 20; // write about 1 MB at a time
 const PREFIX = 'render-';
@@ -47,7 +48,7 @@ function memorySink() {
 self.onmessage = async ({ data }) => {
   let sink;
   try {
-    const font = parseSF2(await data.font.arrayBuffer());
+    const font = data.chip ? createChipFont(data.chip) : parseSF2(await data.font.arrayBuffer());
     sink = data.handle ? await fileSink(data.handle) : await opfsSink().catch(() => memorySink());
     const { sampleRate, bits } = data.options;
     await sink.write(wavHeader(0, sampleRate, bits)); // placeholder, same size as the final one

@@ -1,7 +1,8 @@
-// synth_v1.3.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
+// synth_v1.4.0.js - SF2 synthesis engine. Pure computation: no DOM, no Web Audio,
 // so the AudioWorklet (live), the render Worker (WAV export) and the Node tests
 // all run exactly the same code.
-import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.3.0.js';
+import { ChipVoice } from './chips_v1.4.0.js';
+import { GEN, GEN_COUNT, findPreset, regionsFor, sameMod } from './sf2_v1.4.0.js';
 
 export const BLOCK = 64;          // control-rate block (~1.45 ms at 44.1 kHz)
 const SILENT_CB = 960;            // 96 dB down = voice finished
@@ -441,23 +442,25 @@ export class Synth {
 
   noteOn(ch, note, vel) {
     if (!this.font) return;
-    const preset = findPreset(this.font, ch.bank, ch.program);
+    // A sound chip has no sample regions: one generated voice per note.
+    const chip = this.font.chip;
     // FIX: cap layers per note; a crafted font could otherwise request thousands.
-    const regions = regionsFor(this.font, preset, note, vel).slice(0, 64);
+    const regions = chip ? [null] : regionsFor(this.font, findPreset(this.font, ch.bank, ch.program), note, vel).slice(0, 64);
     this.noteCounter++;
     for (const v of this.voices) {
       if (v.ch !== ch) continue;
       if (v.note === note && !v.released) v.release(); // retrigger
     }
     for (const region of regions) {
-      const cls = region.gens[GEN.exclusiveClass];
+      const voice = chip ? new ChipVoice(this, ch, note, vel) : null;
+      const cls = voice ? voice.base[GEN.exclusiveClass] : region.gens[GEN.exclusiveClass];
       if (cls > 0) {
         for (const v of this.voices) {
           if (v.ch === ch && v.order !== this.noteCounter && v.base[GEN.exclusiveClass] === cls) v.kill(this.sr);
         }
       }
       if (this.voices.length >= this.maxVoices) this.steal();
-      this.voices.push(new Voice(this, ch, note, vel, region));
+      this.voices.push(voice ?? new Voice(this, ch, note, vel, region));
     }
   }
 

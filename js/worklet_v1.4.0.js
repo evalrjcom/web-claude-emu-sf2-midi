@@ -1,7 +1,8 @@
-// worklet_v1.3.0.js - real-time audio thread. Live MIDI is applied immediately;
+// worklet_v1.4.0.js - real-time audio thread. Live MIDI is applied immediately;
 // track playback is sequenced sample-accurately by a second Sequencer pass.
-import { parseSF2 } from './sf2_v1.3.0.js';
-import { Synth, Sequencer } from './synth_v1.3.0.js';
+import { createChipFont } from './chips_v1.4.0.js';
+import { parseSF2 } from './sf2_v1.4.0.js';
+import { Synth, Sequencer } from './synth_v1.4.0.js';
 
 class SF2Processor extends AudioWorkletProcessor {
   constructor() {
@@ -19,7 +20,10 @@ class SF2Processor extends AudioWorkletProcessor {
   handle(m) {
     try {
       if (m.type === 'midi') this.synth.send(m.data);
-      else if (m.type === 'midiAt') {
+      else if (m.type === 'chip') {
+        this.stop();
+        this.synth.setFont(createChipFont(m.chip));
+      } else if (m.type === 'midiAt') {
         let i = this.timed.length;
         while (i > 0 && this.timed[i - 1].time > m.time) i--;
         this.timed.splice(i, 0, m);

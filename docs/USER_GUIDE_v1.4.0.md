@@ -1,4 +1,4 @@
-# Web EMU SF2 MIDI - User Guide v1.3.0
+# Web EMU SF2 MIDI - User Guide v1.4.0
 
 ## Load a SoundFont
 The app opens on a tiny demo font so you can play immediately, then downloads **FluidR3 GM**
@@ -21,6 +21,22 @@ To host your own font, copy it into `soundfonts/` and add it to `soundfonts/inde
 
 File names may use letters A-Z, digits, spaces and `_ . - ( )`. GitHub rejects files over
 100 MB, and only publish fonts whose licence allows it. Loading from your device keeps the font private.
+
+## Sound chips
+
+In **Setup**, pick **Sound chip** to play without a SoundFont. Each chip has all 128 General MIDI instruments and the drum keys 35-81.
+
+| Chip | Character |
+| --- | --- |
+| OPL3 | 2-operator FM, as on AdLib and Sound Blaster cards |
+| OPN2 | 4-operator FM, as in the Mega Drive |
+| SID | Saw, triangle and pulse through a resonant filter (Commodore 64) |
+| 2A03 | NES pulse, stepped triangle and noise |
+| Game Boy | Pulse, 4-bit wavetable and noise |
+| PSG | Square waves and noise (AY-3-8910, SN76489) |
+| SCC | 32-step wavetables (MSX) |
+
+Layer, split, recording, MIDI import and WAV export work as with a SoundFont, and your chip is remembered after a reload. The sounds are original patches in each chip's style: they are not cycle-accurate, do not copy any game or card's instrument bank, and are not limited to the real chip's few voices.
 
 ## Choose sounds
 Tap a part's amber or teal screen to browse presets by family or search. Tapping a sound plays it.

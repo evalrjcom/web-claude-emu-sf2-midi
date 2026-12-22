@@ -1,18 +1,19 @@
-// app_v1.3.0.js - controller: audio engine, SoundFont loading, input routing
+// app_v1.4.0.js - controller: audio engine, SoundFont loading, input routing
 // (Web MIDI / computer keys / touch), recording, export and UI wiring.
-import { parseSF2, findPreset } from './sf2_v1.3.0.js';
-import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.3.0.js';
-import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.3.0.js';
-import { Piano, noteName } from './keyboard_v1.3.0.js';
-import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.3.0.js';
-import { dbGet, dbSet, dbDelete } from './store_v1.3.0.js';
-import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.3.0.js';
-import { foldLoop, clipToLoop } from './edit_v1.3.0.js';
-import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.3.0.js';
-import { RollEditor } from './editor_v1.3.0.js';
-import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.3.0.js';
+import { CHIPS, createChipFont } from './chips_v1.4.0.js';
+import { parseSF2, findPreset } from './sf2_v1.4.0.js';
+import { allocChannel, toEngineEvents, trackDuration, sanitizeTracks, buildMidi, MAX_EVENTS, MAX_SECONDS, MAX_TRACKS } from './song_v1.4.0.js';
+import { defaultSetup, sanitizeSetup, activeParts, routeKey, drumClash, liveChannels, PART_CC, bendRangeMessages, trackRpn } from './parts_v1.4.0.js';
+import { Piano, noteName } from './keyboard_v1.4.0.js';
+import { fetchBlob, fetchParts, parseManifest, MAX_FONT_BYTES } from './download_v1.4.0.js';
+import { dbGet, dbSet, dbDelete } from './store_v1.4.0.js';
+import { parseMidi, MAX_MIDI_BYTES } from './midi_v1.4.0.js';
+import { foldLoop, clipToLoop } from './edit_v1.4.0.js';
+import { CHORD_NAMES, ARPS, RATES, chordNotes, arpNote } from './arp_v1.4.0.js';
+import { RollEditor } from './editor_v1.4.0.js';
+import { PresetBrowser, drawRoll, toast, el, button, familyOf, presetCode } from './views_v1.4.0.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const MANIFEST_TIMEOUT_MS = 30000;
 const TRACKS_KEY = 'web-emu-sf2-midi:tracks';
 const SETUP_KEY = 'web-emu-sf2-midi:setup';
@@ -23,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   ctx: null, node: null, ready: null,
-  hasFont: false, fontBlob: null, presets: [],
+  hasFont: false, fontBlob: null, chip: null, presets: [],
   setup: defaultSetup(), channels: [0, null],
   tracks: [], takes: null, playing: false, startAt: 0, latency: 0, songLength: 1,
   octave: 3, sustain: false, learning: false, editingPart: 0,
@@ -51,7 +52,7 @@ function initAudio() {
     if (!window.AudioWorkletNode) throw new Error('This browser has no AudioWorklet (HTTPS or localhost is required)');
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     // FIX: close the context if the engine fails to load, so retries do not leak them.
-    await ctx.audioWorklet.addModule(new URL('./worklet_v1.3.0.js', import.meta.url))
+    await ctx.audioWorklet.addModule(new URL('./worklet_v1.4.0.js', import.meta.url))
       .catch((err) => { ctx.close(); throw err; });
     const node = new AudioWorkletNode(ctx, 'sf2-synth', { numberOfInputs: 0, outputChannelCount: [2] });
     node.connect(ctx.destination);
@@ -305,10 +306,17 @@ async function useFont(blob, label, id, keep) {
   releaseAll();
   $('browser').close();
   state.fontBlob = blob; // re-read on demand for WAV export, so no second copy stays in memory
-  state.presets = font.presets.map(({ name, bank, program }) => ({ name, bank, program }));
-  state.hasFont = true;
+  state.chip = null;
   font.smpl = null;
   post({ type: 'font', buffer, id }, [buffer]);
+  adoptFont(font);
+  if (keep) rememberFont(keep);
+}
+
+/** Point the parts and the screen at a newly loaded font (SoundFont or sound chip). */
+function adoptFont(font) {
+  state.presets = font.presets.map(({ name, bank, program }) => ({ name, bank, program }));
+  state.hasFont = true;
   // Use the chosen sounds where this font has them, else its nearest preset.
   for (let i = 0; i < 2; i++) {
     Object.assign(state.setup.parts[i], state.wanted[i]);
@@ -321,7 +329,27 @@ async function useFont(blob, label, id, keep) {
   renderParts();
   syncKeyboard();
   status(`${font.name}: ${state.presets.length} presets ready`);
-  if (keep) rememberFont(keep);
+}
+
+/** Switch to an emulated sound chip: nothing to download. */
+async function loadChip(chip, { keep = false } = {}) {
+  const id = ++state.loadId;
+  state.abort?.abort(new Error('Cancelled'));
+  try {
+    const font = createChipFont(chip);
+    await initAudio();
+    if (id !== state.loadId) return;
+    stopTransport();
+    releaseAll();
+    $('browser').close();
+    state.fontBlob = null;
+    state.chip = chip;
+    post({ type: 'chip', chip });
+    adoptFont(font);
+    if (keep) rememberFont({ kind: 'chip', name: font.name, chip });
+  } catch (err) {
+    if (id === state.loadId) fail(err);
+  }
 }
 
 async function loadFile(file) {
@@ -408,6 +436,7 @@ async function loadInitial() {
   }
   const last = await dbGet('font').catch(() => null);
   if (state.loadId && !linked) return;
+  if (!linked && last?.kind === 'chip' && Object.hasOwn(CHIPS, last.chip)) return loadChip(last.chip);
   if (last?.blob instanceof Blob) {
     const id = ++state.loadId;
     try { await useFont(last.blob, String(last.name), id); return; } catch (err) { if (id !== state.loadId) return; fail(err); }
@@ -999,7 +1028,7 @@ function saveMidi(tracks, stem) {
 }
 
 async function saveWav(tracks, stem) {
-  if (!state.fontBlob) return fail('Load a SoundFont first');
+  if (!state.fontBlob && !state.chip) return fail('Load a SoundFont first');
   if (!tracks.length) return fail('Every track is muted');
   if (state.rendering) return status('A WAV render is already running');
   state.rendering = true;
@@ -1012,7 +1041,7 @@ async function saveWav(tracks, stem) {
       if (err.name === 'AbortError') { state.rendering = false; return; }
     }
   }
-  const worker = new Worker(new URL('./render-worker_v1.3.0.js', import.meta.url), { type: 'module' });
+  const worker = new Worker(new URL('./render-worker_v1.4.0.js', import.meta.url), { type: 'module' });
   const bar = $('progress');
   bar.hidden = false; bar.value = 0;
   const finish = (message, error) => { worker.terminate(); state.rendering = false; bar.hidden = true; status(message, { error }); };
@@ -1026,7 +1055,7 @@ async function saveWav(tracks, stem) {
   worker.onerror = () => finish('WAV render failed (the SoundFont may be too large for this device)', true);
   status('Rendering WAV…');
   worker.postMessage({
-    font: state.fontBlob, tracks, handle,
+    font: state.fontBlob, chip: state.chip, tracks, handle,
     options: { sampleRate: Number($('rate').value), bits: Number($('bits').value), gain: Number($('gain').value), reverb: Number($('reverb').value) },
   });
 }
@@ -1074,6 +1103,8 @@ function wire() {
   addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dragging'); });
   addEventListener('drop', (e) => { document.body.classList.remove('dragging'); if (isFile(e)) { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); } });
   $('hosted').addEventListener('change', (e) => { const entry = state.hosted[e.target.value]; if (e.target.value && entry) { startAudio(); loadHosted(entry, { keep: { kind: 'hosted', name: entry.name, file: entry.file } }); } e.target.value = ''; });
+  for (const [chip, label] of Object.entries(CHIPS)) $('chip').add(new Option(label, chip));
+  $('chip').addEventListener('change', (e) => { if (e.target.value) { startAudio(); loadChip(e.target.value, { keep: true }); } e.target.value = ''; });
   $('urlForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('url').value.trim(); if (v) loadRemote({ url: v }, 'SoundFont', { keep: { kind: 'url', name: 'SoundFont' } }); });
   for (const tab of document.querySelectorAll('[role=tab]')) tab.addEventListener('click', () => showTab(tab));
   $('fontBtn').addEventListener('click', () => showTab($('tab-setup')));
@@ -1147,7 +1178,7 @@ async function main() {
   renderTracks();
   state.wanted = state.setup.parts.map(({ bank, program }) => ({ bank, program }));
   await loadManifest();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.3.0.js').catch(() => {}); // offline use is optional
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw_v1.4.0.js').catch(() => {}); // offline use is optional
   if (!state.loadId) await loadInitial(); // unless the user already picked a font
 }
 

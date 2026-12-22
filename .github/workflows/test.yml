@@ -21,4 +21,4 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright==1.63.0
       - run: playwright install --with-deps chromium
-      - run: python3 tests/browser_v1.3.0.py
+      - run: python3 tests/browser_v1.4.0.py
